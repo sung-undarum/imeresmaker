@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-0c10215f (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-54641021 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-0c10215f';
+const VERSION='1.0.0-54641021';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1711,7 +1711,8 @@ const DEF={
   title:{on:true,runs:[{t:'제목'}],font:'pretendard',size:64,weight:800,color:'',align:'center',lh:1.25,ls:-.01,gapB:30,dx:0,dy:0,box:{on:false,w:3,pad:16}},
   label:{style:'frame',font:'pretendard',size:30,weight:700,color:'',bg:'',lh:1.3},
   text:{font:'pretendard',size:40,weight:600,color:'',lh:1.35},
-  credits:[]
+  credits:[],
+  pages:1
 };
 const CREDIT0={runs:[{t:'만든 사람 @'}],side:'top',align:'end',size:22,color:'',font:'pretendard'};
 function newCredit(){ return Object.assign({id:'c'+uid(4)},clone(CREDIT0)); }
@@ -1768,7 +1769,7 @@ function gridFromPreset(p){
 
 /* ---------- 첫인상표 ----------
    fmt: below(캐릭터 아래 빈칸) · side(캐릭터 옆에 첫인상 · 현인상) */
-const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70,pages:1};
+const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70};
 function firstGrid(F,keep){
   const g={cols:[],rows:[],cg:[],rg:[],cells:{}};
   const chars=(keep&&keep.chars)||[], blanks=(keep&&keep.blanks)||[];
@@ -1863,7 +1864,7 @@ function fixDoc(d){
     for(let i=0;i<out.grid.cols.length-1;i++) out.grid.cg.push(gc((g.cg||[])[i]));
     for(let i=0;i<out.grid.rows.length-1;i++) out.grid.rg.push(gc((g.rg||[])[i]));
     Object.keys(g.cells||{}).forEach(function(k){ const m=/^(\d+),(\d+)$/.exec(k); if(!m) return; if(+m[1]<out.grid.rows.length&&+m[2]<out.grid.cols.length) out.grid.cells[k]=fixCell(g.cells[k]); });
-    if(kind==='first') out.first=Object.assign(clone(FIRST0),d.first||{});
+    if(kind==='first'){ out.first=Object.assign(clone(FIRST0),d.first||{}); if(out.first.pages>1&&!(d.pages>1)) out.pages=out.first.pages; delete out.first.pages; }
   }
   return out;
 }
@@ -2110,7 +2111,7 @@ function holeCount(d){
   return {all:holes.length,filled:holes.filter(c=>c.img||(c.txt&&runsText(c.txt.runs).trim())).length};
 }
 
-/* ---------- 첫인상표 장 나누기 ----------
+/* ---------- 장 나누기 (이메레스 · 첫인상표) ----------
    한 줄(캐릭터 칸 + 그 빈칸처럼 붙어 있는 줄 묶음)은 쪼개지 않는다.
    줄 묶음 n 개를 P 장에: 앞 장부터 하나씩 더 (7줄 · 2장 → 4 + 3, 10줄 · 3장 → 4 + 3 + 3).
    옆 형식의 머리 줄(캐릭터 · 첫인상 · 현인상)은 장마다 다시 넣는다 */
@@ -2129,8 +2130,9 @@ function pageUnits(d){
   return {head:head,units:units};
 }
 function pagePlan(d){
-  const P0=d.kind==='first'?Math.round(+(d.first&&d.first.pages)||1):1;
-  if(P0<=1||!d.grid) return null;
+  if(d.kind==='gjp'||!d.grid) return null;
+  const P0=Math.round(+d.pages||1);
+  if(P0<=1) return null;
   const U=pageUnits(d), n=U.units.length, P=Math.min(P0,n);
   if(P<=1) return null;
   const base=Math.floor(n/P), rem=n%P, pages=[];
@@ -2152,7 +2154,7 @@ function pageDoc(d,head,a,b){
     if(c.rs>1){ let rs=1; while(rs<c.rs&&map[p[0]+rs]===map[p[0]]+rs) rs++; if(rs>1) c.rs=rs; else delete c.rs; }
     ng.cells[ck(map[p[0]],p[1])]=c;
   });
-  const nd=clone(d); nd.grid=ng; if(nd.first) nd.first.pages=1;
+  const nd=clone(d); nd.grid=ng; nd.pages=1;
   return nd;
 }
 /* 저장할 장들 (나누지 않으면 [d]) */
@@ -3797,6 +3799,7 @@ function frameGrid(p,d){
   });
   g.body.appendChild(list);
   p.appendChild(g);
+  pagesGrp(p,d);
   p.appendChild(unitDesigner(d));
 }
 /* 한 칸 디자인: 묶음 하나(사진 · 글 칸 / 제목 칸 / 비운 칸)를 먼저 만들고 몇 행 × 몇 열로 늘어놓는다 */
@@ -3884,13 +3887,7 @@ function frameFirst(p,d){
     if(F.side.length<4) g.body.appendChild(UI.btn(gico('plus','+')+' 칸 더하기',()=>rebuildFirst({side:F.side.concat(['현인상'])}),'ghost sm'));
   }
   p.appendChild(g);
-  /* 장 나누기: 줄은 쪼개지 않고, 앞 장부터 한 줄씩 더 */
-  const nU=pageUnits(d).units.length, pg=Math.max(1,Math.min(Math.round(+F.pages||1),nU));
-  const gp=UI.grp('장 나누기',{help:'저장할 때 여러 장으로 나눕니다. 한 줄은 쪼개지 않고, 딱 나누어지지 않으면 <b>앞 장이 한 줄 더</b> 많습니다. 미리보기의 파란 점선이 나뉘는 자리예요.'});
-  const pl=pagePlan(d);
-  gp.body.appendChild(UI.fld('장 수',UI.slider({min:1,max:Math.max(2,Math.min(10,nU)),step:1,value:pg,unit:'장',onChange:v=>{ change(dd=>{ dd.first.pages=v; }); paneFrame(); }})));
-  if(pl) gp.body.appendChild(el('p','hint',pl.pages.map(q=>{ const u=pageUnits(d).units.filter(x=>x[0]>=q[0]&&x[1]<=q[1]).length; return u+'줄'; }).join(' + ')));
-  p.appendChild(gp);
+  pagesGrp(p,d);
   const g2=UI.grp('칸 크기',{fold:true,key:'firstSize'});
   g2.body.appendChild(UI.fld('캐릭터 칸 폭',UI.slider({min:80,max:800,step:2,value:F.cw,unit:'px',onChange:v=>rebuildFirst({cw:v})})));
   g2.body.appendChild(UI.fld('캐릭터 칸 높이',UI.slider({min:80,max:800,step:2,value:F.ch,unit:'px',onChange:v=>rebuildFirst({ch:v})})));
@@ -3900,6 +3897,15 @@ function frameFirst(p,d){
   const g3=UI.grp('캐릭터 사진',{help:'여러 장을 고르면 캐릭터 칸에 차례로 들어갑니다. 첫인상 칸은 비워 두면 받은 사람이 채웁니다. 수 · 크기를 바꾸면 표를 다시 짜고, 넣은 사진 · 글은 차례대로 남습니다.'});
   g3.body.appendChild(UI.btn(ico('img')+'캐릭터 사진 한꺼번에 넣기',()=>bulkPhotos(k=>{ const c=cellOf(S.doc,k); return c&&c.ch; }),'primary'));
   p.appendChild(g3);
+}
+/* 장 나누기: 줄은 쪼개지 않고, 앞 장부터 한 줄씩 더 */
+function pagesGrp(p,d){
+  const U=pageUnits(d), nU=U.units.length, pg=Math.max(1,Math.min(Math.round(+d.pages||1),nU));
+  const gp=UI.grp('장 나누기',{help:'저장할 때 여러 장으로 나눕니다. 한 줄은 쪼개지 않고, 딱 나누어지지 않으면 <b>앞 장이 한 줄 더</b> 많습니다. 미리보기의 파란 점선이 나뉘는 자리예요.'});
+  const pl=pagePlan(d);
+  gp.body.appendChild(UI.fld('장 수',UI.slider({min:1,max:Math.max(2,Math.min(10,nU)),step:1,value:pg,unit:'장',onChange:v=>{ change(dd=>{ dd.pages=v; }); paneFrame(); }})));
+  if(pl) gp.body.appendChild(el('p','hint',pl.pages.map(q=>U.units.filter(x=>x[0]>=q[0]&&x[1]<=q[1]).length+'줄').join(' + ')));
+  p.appendChild(gp);
 }
 function rebuildFirst(patch,fmtChange){
   change(d=>{
@@ -3924,7 +3930,7 @@ async function bulkPhotos(filter){
 }
 function frameGjp(p,d){
   const G=d.gjp;
-  g.body.appendChild(el('p','grp-d','가운데 정다각형에 <b>현 최애</b>, 꼭짓점에서 뻗은 선이 나눈 칸에 <b>기존 최애</b>가 들어갑니다. 기존 최애 수만큼 칸이 나뉘어요 (넷이면 5절판).'));
+  const g=UI.grp('구절판',{help:'가운데 정다각형에 <b>현 최애</b>, 꼭짓점에서 뻗은 선이 나눈 칸에 <b>기존 최애</b>. 기존 최애 수만큼 칸이 나뉩니다 (넷이면 5절판).'});
   const big=el('div','gjp-n','<b>'+(G.n+1)+'절판</b><span>현 최애 1 + 기존 최애 '+G.n+'</span>');
   g.body.appendChild(big);
   g.body.appendChild(UI.fld('기존 최애',UI.slider({min:3,max:12,step:1,value:G.n,unit:'명',onChange:v=>setGjpN(v)})));

@@ -187,7 +187,7 @@ function holeCount(d){
   return {all:holes.length,filled:holes.filter(c=>c.img||(c.txt&&runsText(c.txt.runs).trim())).length};
 }
 
-/* ---------- 첫인상표 장 나누기 ----------
+/* ---------- 장 나누기 (이메레스 · 첫인상표) ----------
    한 줄(캐릭터 칸 + 그 빈칸처럼 붙어 있는 줄 묶음)은 쪼개지 않는다.
    줄 묶음 n 개를 P 장에: 앞 장부터 하나씩 더 (7줄 · 2장 → 4 + 3, 10줄 · 3장 → 4 + 3 + 3).
    옆 형식의 머리 줄(캐릭터 · 첫인상 · 현인상)은 장마다 다시 넣는다 */
@@ -206,8 +206,9 @@ function pageUnits(d){
   return {head:head,units:units};
 }
 function pagePlan(d){
-  const P0=d.kind==='first'?Math.round(+(d.first&&d.first.pages)||1):1;
-  if(P0<=1||!d.grid) return null;
+  if(d.kind==='gjp'||!d.grid) return null;
+  const P0=Math.round(+d.pages||1);
+  if(P0<=1) return null;
   const U=pageUnits(d), n=U.units.length, P=Math.min(P0,n);
   if(P<=1) return null;
   const base=Math.floor(n/P), rem=n%P, pages=[];
@@ -229,7 +230,7 @@ function pageDoc(d,head,a,b){
     if(c.rs>1){ let rs=1; while(rs<c.rs&&map[p[0]+rs]===map[p[0]]+rs) rs++; if(rs>1) c.rs=rs; else delete c.rs; }
     ng.cells[ck(map[p[0]],p[1])]=c;
   });
-  const nd=clone(d); nd.grid=ng; if(nd.first) nd.first.pages=1;
+  const nd=clone(d); nd.grid=ng; nd.pages=1;
   return nd;
 }
 /* 저장할 장들 (나누지 않으면 [d]) */

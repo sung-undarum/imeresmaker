@@ -76,6 +76,7 @@ function frameGrid(p,d){
   });
   g.body.appendChild(list);
   p.appendChild(g);
+  pagesGrp(p,d);
   p.appendChild(unitDesigner(d));
 }
 /* 한 칸 디자인: 묶음 하나(사진 · 글 칸 / 제목 칸 / 비운 칸)를 먼저 만들고 몇 행 × 몇 열로 늘어놓는다 */
@@ -163,13 +164,7 @@ function frameFirst(p,d){
     if(F.side.length<4) g.body.appendChild(UI.btn(gico('plus','+')+' 칸 더하기',()=>rebuildFirst({side:F.side.concat(['현인상'])}),'ghost sm'));
   }
   p.appendChild(g);
-  /* 장 나누기: 줄은 쪼개지 않고, 앞 장부터 한 줄씩 더 */
-  const nU=pageUnits(d).units.length, pg=Math.max(1,Math.min(Math.round(+F.pages||1),nU));
-  const gp=UI.grp('장 나누기',{help:'저장할 때 여러 장으로 나눕니다. 한 줄은 쪼개지 않고, 딱 나누어지지 않으면 <b>앞 장이 한 줄 더</b> 많습니다. 미리보기의 파란 점선이 나뉘는 자리예요.'});
-  const pl=pagePlan(d);
-  gp.body.appendChild(UI.fld('장 수',UI.slider({min:1,max:Math.max(2,Math.min(10,nU)),step:1,value:pg,unit:'장',onChange:v=>{ change(dd=>{ dd.first.pages=v; }); paneFrame(); }})));
-  if(pl) gp.body.appendChild(el('p','hint',pl.pages.map(q=>{ const u=pageUnits(d).units.filter(x=>x[0]>=q[0]&&x[1]<=q[1]).length; return u+'줄'; }).join(' + ')));
-  p.appendChild(gp);
+  pagesGrp(p,d);
   const g2=UI.grp('칸 크기',{fold:true,key:'firstSize'});
   g2.body.appendChild(UI.fld('캐릭터 칸 폭',UI.slider({min:80,max:800,step:2,value:F.cw,unit:'px',onChange:v=>rebuildFirst({cw:v})})));
   g2.body.appendChild(UI.fld('캐릭터 칸 높이',UI.slider({min:80,max:800,step:2,value:F.ch,unit:'px',onChange:v=>rebuildFirst({ch:v})})));
@@ -179,6 +174,15 @@ function frameFirst(p,d){
   const g3=UI.grp('캐릭터 사진',{help:'여러 장을 고르면 캐릭터 칸에 차례로 들어갑니다. 첫인상 칸은 비워 두면 받은 사람이 채웁니다. 수 · 크기를 바꾸면 표를 다시 짜고, 넣은 사진 · 글은 차례대로 남습니다.'});
   g3.body.appendChild(UI.btn(ico('img')+'캐릭터 사진 한꺼번에 넣기',()=>bulkPhotos(k=>{ const c=cellOf(S.doc,k); return c&&c.ch; }),'primary'));
   p.appendChild(g3);
+}
+/* 장 나누기: 줄은 쪼개지 않고, 앞 장부터 한 줄씩 더 */
+function pagesGrp(p,d){
+  const U=pageUnits(d), nU=U.units.length, pg=Math.max(1,Math.min(Math.round(+d.pages||1),nU));
+  const gp=UI.grp('장 나누기',{help:'저장할 때 여러 장으로 나눕니다. 한 줄은 쪼개지 않고, 딱 나누어지지 않으면 <b>앞 장이 한 줄 더</b> 많습니다. 미리보기의 파란 점선이 나뉘는 자리예요.'});
+  const pl=pagePlan(d);
+  gp.body.appendChild(UI.fld('장 수',UI.slider({min:1,max:Math.max(2,Math.min(10,nU)),step:1,value:pg,unit:'장',onChange:v=>{ change(dd=>{ dd.pages=v; }); paneFrame(); }})));
+  if(pl) gp.body.appendChild(el('p','hint',pl.pages.map(q=>U.units.filter(x=>x[0]>=q[0]&&x[1]<=q[1]).length+'줄').join(' + ')));
+  p.appendChild(gp);
 }
 function rebuildFirst(patch,fmtChange){
   change(d=>{
@@ -203,7 +207,7 @@ async function bulkPhotos(filter){
 }
 function frameGjp(p,d){
   const G=d.gjp;
-  g.body.appendChild(el('p','grp-d','가운데 정다각형에 <b>현 최애</b>, 꼭짓점에서 뻗은 선이 나눈 칸에 <b>기존 최애</b>가 들어갑니다. 기존 최애 수만큼 칸이 나뉘어요 (넷이면 5절판).'));
+  const g=UI.grp('구절판',{help:'가운데 정다각형에 <b>현 최애</b>, 꼭짓점에서 뻗은 선이 나눈 칸에 <b>기존 최애</b>. 기존 최애 수만큼 칸이 나뉩니다 (넷이면 5절판).'});
   const big=el('div','gjp-n','<b>'+(G.n+1)+'절판</b><span>현 최애 1 + 기존 최애 '+G.n+'</span>');
   g.body.appendChild(big);
   g.body.appendChild(UI.fld('기존 최애',UI.slider({min:3,max:12,step:1,value:G.n,unit:'명',onChange:v=>setGjpN(v)})));

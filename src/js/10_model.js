@@ -11,7 +11,8 @@ const DEF={
   title:{on:true,runs:[{t:'제목'}],font:'pretendard',size:64,weight:800,color:'',align:'center',lh:1.25,ls:-.01,gapB:30,dx:0,dy:0,box:{on:false,w:3,pad:16}},
   label:{style:'frame',font:'pretendard',size:30,weight:700,color:'',bg:'',lh:1.3},
   text:{font:'pretendard',size:40,weight:600,color:'',lh:1.35},
-  credits:[]
+  credits:[],
+  pages:1
 };
 const CREDIT0={runs:[{t:'만든 사람 @'}],side:'top',align:'end',size:22,color:'',font:'pretendard'};
 function newCredit(){ return Object.assign({id:'c'+uid(4)},clone(CREDIT0)); }
@@ -68,7 +69,7 @@ function gridFromPreset(p){
 
 /* ---------- 첫인상표 ----------
    fmt: below(캐릭터 아래 빈칸) · side(캐릭터 옆에 첫인상 · 현인상) */
-const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70,pages:1};
+const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70};
 function firstGrid(F,keep){
   const g={cols:[],rows:[],cg:[],rg:[],cells:{}};
   const chars=(keep&&keep.chars)||[], blanks=(keep&&keep.blanks)||[];
@@ -163,7 +164,7 @@ function fixDoc(d){
     for(let i=0;i<out.grid.cols.length-1;i++) out.grid.cg.push(gc((g.cg||[])[i]));
     for(let i=0;i<out.grid.rows.length-1;i++) out.grid.rg.push(gc((g.rg||[])[i]));
     Object.keys(g.cells||{}).forEach(function(k){ const m=/^(\d+),(\d+)$/.exec(k); if(!m) return; if(+m[1]<out.grid.rows.length&&+m[2]<out.grid.cols.length) out.grid.cells[k]=fixCell(g.cells[k]); });
-    if(kind==='first') out.first=Object.assign(clone(FIRST0),d.first||{});
+    if(kind==='first'){ out.first=Object.assign(clone(FIRST0),d.first||{}); if(out.first.pages>1&&!(d.pages>1)) out.pages=out.first.pages; delete out.first.pages; }
   }
   return out;
 }
