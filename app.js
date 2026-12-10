@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-54641021 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-9faac983 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-54641021';
+const VERSION='1.0.0-9faac983';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1705,12 +1705,12 @@ const UIScale={
    ============================================================ */
 const KINDS=[['grid','이메레스','이메레스'],['first','첫인상표','첫인상'],['gjp','구절판','구절판']];
 const DEF={
-  frame:{color:'#000000',pad:40,radius:0,border:{on:false,w:6,c:'#ffffff',inset:0}},
+  frame:{color:'#000000',pad:60,radius:0,border:{on:false,w:6,c:'#ffffff',inset:0}},
   hole:{radius:0,line:{on:false,w:3,c:'#000000'},pad:6},
-  gap:{out:18,in:18},
-  title:{on:true,runs:[{t:'제목'}],font:'pretendard',size:64,weight:800,color:'',align:'center',lh:1.25,ls:-.01,gapB:30,dx:0,dy:0,box:{on:false,w:3,pad:16}},
-  label:{style:'frame',font:'pretendard',size:30,weight:700,color:'',bg:'',lh:1.3},
-  text:{font:'pretendard',size:40,weight:600,color:'',lh:1.35},
+  gap:{out:16,in:16},
+  title:{on:true,runs:[{t:'제목'}],font:'pretendard',size:60,weight:700,color:'',align:'center',lh:1.25,ls:-.02,gapB:40,dx:0,dy:0,box:{on:false,w:3,pad:16}},
+  label:{style:'frame',font:'pretendard',size:28,weight:600,color:'',bg:'',lh:1.3},
+  text:{font:'pretendard',size:40,weight:500,color:'',lh:1.35},
   credits:[],
   pages:1
 };
@@ -1748,11 +1748,11 @@ const GRID_PRESETS=[
     title:'“이번엔 내가 이길 거야.”',labels:['상관없어,\n난 늘 이기니까','그래서 더\n열심히 했어','글쎄,\n누가 이기든','이제는 질 생각\n없어']},
   {id:'line9',name:'선 칸 · 3×3',unit:{cols:[250],rows:[46,230],roles:[['label'],['hole']],rgap:['z']},R:3,C:3,
     title:'표정 모음',labels:['기쁨','슬픔','화남','놀람','당황','졸림','설렘','질투','무표정'],
-    look:{frame:{color:'#ffffff',pad:34},gap:{out:0,in:0},hole:{line:{on:true,w:3,c:'#111111'}},label:{style:'box',size:24}}},
+    look:{frame:{color:'#ffffff',pad:56},gap:{out:0,in:0},hole:{line:{on:true,w:3,c:'#111111'}},label:{style:'box',size:26}}},
   {id:'plain4',name:'빈칸 · 2×2',unit:{cols:[440],rows:[440],roles:[['hole']]},R:2,C:2,title:'제목을 적어 주세요',labels:[]},
   {id:'plain9',name:'빈칸 · 3×3',unit:{cols:[300],rows:[300],roles:[['hole']]},R:3,C:3,title:'제목을 적어 주세요',labels:[]},
   {id:'big3',name:'큰 칸 + 작은 칸',unit:{cols:[560,300],rows:[300,300],roles:[['hole','hole'],['hole','hole']]},R:1,C:1,merge:[[0,0,1,0]],title:'제목을 적어 주세요',labels:[]},
-  {id:'side3',name:'옆 설명 · 3줄',unit:{cols:[340,420],rows:[300],roles:[['hole','label']],cgap:['z']},R:3,C:1,
+  {id:'side3',name:'옆 설명 · 3줄',unit:{cols:[360,300],rows:[300],roles:[['hole','label']],cgap:['z']},R:3,C:1,look:{label:{size:32}},
     title:'세 가지 상황',labels:['처음 만났을 때','친해졌을 때','지금']}
 ];
 function applyLook(d,look){ if(!look) return; ['frame','gap','hole','label','text','title'].forEach(k=>{ if(look[k]) d[k]=merge(d[k],look[k]); }); }
@@ -1810,8 +1810,8 @@ const FIRST_PRESETS=[
 function firstDoc(F){
   const d=baseDoc('first');
   d.first=Object.assign(clone(FIRST0),F||{});
-  if(d.first.fmt==='side'){ d.first.cw=260; d.first.ch=260; d.first.sw=260; d.gap={out:18,in:18}; }
-  else { d.gap={out:18,in:6}; }
+  if(d.first.fmt==='side'){ d.first.cw=260; d.first.ch=260; d.first.sw=260; d.gap={out:16,in:16}; }
+  else { d.gap={out:16,in:6}; }
   d.grid=firstGrid(d.first);
   d.title.runs=[{t:d.first.fmt==='side'?'첫인상 & 현인상표':'첫인상표'}];
   return d;
