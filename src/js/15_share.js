@@ -1,0 +1,146 @@
+/* ============================================================
+   SHARE — 서버 없이 주소 하나로: 틀 + 넣은 사진을 줄이고 묶어(압축) 주소 끝(#)에 담는다.
+   #f=… 참여 링크(빈칸 채우기) · #e=… 편집 링크(틀 복사)
+   너무 길면 틀 파일(.imeres)로 주고받는다
+   ============================================================ */
+const SHARE_Q={normal:[960,.8],small:[560,.68],none:null};
+function b64url(u8){ return bufToB64(u8).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64url(s){
+  s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
+  const bin=atob(s), u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  return u;
+}
+async function zipBytes(u8,inflate){
+  const CS=inflate?window.DecompressionStream:window.CompressionStream;
+  const s=new Blob([u8]).stream().pipeThrough(new CS('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+function docCells(d){ return d.kind==='gjp'?d.gjp.cells:Object.keys(d.grid.cells).map(k=>d.grid.cells[k]); }
+function docAssets(d){ const s=new Set(); docCells(d).forEach(c=>{ if(c&&c.img&&c.img.asset) s.add(c.img.asset); }); return Array.from(s); }
+/* 참여 링크로 낼 틀: 만든 사람이 채운 칸은 잠근다 (참여하는 사람은 빈칸만) */
+function shareDoc(d,fill,q){
+  const x=clone(d);
+  docCells(x).forEach(function(c){
+    if(!c) return;
+    if(q==='none'&&c.img) delete c.img;
+    if(fill&&c.role==='hole'&&(c.img||(c.txt&&runsText(c.txt.runs).trim()))) c.lock=1;
+  });
+  delete x.t;
+  return x;
+}
+/* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로) */
+async function packShare(d,fill,q){
+  const doc=shareDoc(d,fill,q), ids=q==='none'?[]:docAssets(doc), Q=SHARE_Q[q]||SHARE_Q.normal;
+  const parts=[], list=[];
+  for(const id of ids){
+    const src=Assets.url(id); if(!src) continue;
+    let data=src;
+    try{ data=await shrinkImage(src,Q[0],Q[1]); }catch(e){}
+    const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
+    const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
+    list.push({id:id,m:m[1],n:bin.length}); parts.push(bin);
+  }
+  const json=new TextEncoder().encode(JSON.stringify({v:1,doc:doc,a:list}));
+  let total=5+json.length; parts.forEach(p=>{ total+=p.length; });
+  const out=new Uint8Array(total), dv=new DataView(out.buffer);
+  out[0]=1; dv.setUint32(1,json.length); out.set(json,5);
+  let o=5+json.length; parts.forEach(p=>{ out.set(p,o); o+=p.length; });
+  if(window.CompressionStream){ try{ return 'z'+b64url(await zipBytes(out)); }catch(e){} }
+  return 'r'+b64url(out);
+}
+async function unpackShare(s){
+  let u=unb64url(s.slice(1));
+  if(s[0]==='z') u=await zipBytes(u,true);
+  const dv=new DataView(u.buffer,u.byteOffset,u.byteLength), jl=dv.getUint32(1);
+  const meta=JSON.parse(new TextDecoder().decode(u.subarray(5,5+jl)));
+  let o=5+jl; const map={};
+  for(const a of meta.a||[]){
+    const bin=u.subarray(o,o+a.n); o+=a.n;
+    const data='data:'+a.m+';base64,'+bufToB64(bin);
+    map[a.id]=await Assets.add(data,{shared:1});
+  }
+  const doc=fixDoc(meta.doc);
+  docCells(doc).forEach(c=>{ if(c&&c.img&&c.img.asset){ if(map[c.img.asset]) c.img.asset=map[c.img.asset]; else if(!Assets.url(c.img.asset)) delete c.img; } });
+  return doc;
+}
+function shareUrl(kind,payload){ return location.origin+location.pathname+'#'+kind+'='+payload; }
+
+/* ---------- 틀 파일 (.imeres) ---------- */
+async function saveFrameFile(){
+  const d=clone(S.doc), assets={};
+  docAssets(d).forEach(id=>{ const u=Assets.url(id); if(u) assets[id]=u; });
+  const blob=new Blob([JSON.stringify({imeres:1,doc:d,assets:assets})],{type:'application/json'});
+  downloadBlob(blob,(safeName(d.name||runsText(d.title.runs))||KIND_NAME[d.kind])+'.imeres');
+  toast('틀 파일을 저장했습니다 — 받은 사람은 [저장 ▾ → 틀 파일 열기]로 엽니다');
+}
+async function openFrameFile(){
+  const f=await pickFile('.imeres,.json,application/json'); if(!f) return;
+  try{
+    const j=JSON.parse(await readFile(f,'text'));
+    if(!j||!j.doc) throw new Error('form');
+    const map={};
+    for(const id of Object.keys(j.assets||{})) map[id]=await Assets.add(j.assets[id]);
+    const doc=fixDoc(j.doc);
+    docCells(doc).forEach(c=>{ if(c&&c.img&&c.img.asset){ if(map[c.img.asset]) c.img.asset=map[c.img.asset]; else if(!Assets.url(c.img.asset)) delete c.img; } });
+    openDoc(doc);
+    toast('틀 파일을 열었습니다');
+  }catch(e){ console.error(e); toast('틀 파일을 읽지 못했습니다','warn'); }
+}
+
+/* ---------- 공유 창 ---------- */
+function shareModal(){
+  const body=el('div','share-b');
+  const st={kind:'f',q:'normal'};
+  const cnt=holeCount(S.doc);
+  body.appendChild(el('p','hint','서버 없이 <b>주소 하나</b>에 틀과 넣은 사진을 담습니다. 사진은 링크용으로 줄여 담깁니다.'));
+  const kindRow=el('div','share-kinds');
+  const KD=[['f','users','참여 링크','받은 사람이 바로 빈칸을 채워 이미지로 저장 — 내가 채운 칸은 잠김'],['e','frame','편집 링크','받은 사람이 이 틀을 복사해 고쳐 씀 (칸 · 제목 모두)']];
+  const kb=[];
+  KD.forEach(function(k){
+    const b=el('button','share-k'+(st.kind===k[0]?' on':''),'<i>'+ico(k[1],20)+'</i><b>'+k[2]+'</b><span>'+k[3]+'</span>');
+    on(b,'click',()=>{ st.kind=k[0]; kb.forEach(x=>x.classList.toggle('on',x===b)); reset(); });
+    kb.push(b); kindRow.appendChild(b);
+  });
+  body.appendChild(kindRow);
+  const qr=el('div','fld'); qr.appendChild(el('span','lb','사진'));
+  const qv=el('div','v'); qv.appendChild(UI.seg([['normal','보통'],['small','작게'],['none','빼기']],st.q,v=>{ st.q=v; reset(); })); qr.appendChild(qv);
+  body.appendChild(qr);
+  const info=el('p','hint'); info.textContent='빈칸 '+(cnt.all-cnt.filled)+' / '+cnt.all+'칸 · 넣은 사진 '+docAssets(S.doc).length+'장';
+  body.appendChild(info);
+  const out=el('div','share-out');
+  body.appendChild(out);
+  const mk=el('button','btn primary',ico('link')+'링크 만들기');
+  on(mk,'click',make);
+  out.appendChild(mk);
+  let busyNow=false;
+  function reset(){ out.innerHTML=''; out.appendChild(mk); }
+  async function make(){
+    if(busyNow) return; busyNow=true; mk.disabled=true; mk.textContent='만드는 중…';
+    try{
+      const p=await packShare(S.doc,st.kind==='f',st.q), url=shareUrl(st.kind,p);
+      out.innerHTML='';
+      const ta=el('textarea','tx share-url'); ta.readOnly=true; ta.rows=3; ta.value=url;
+      out.appendChild(ta);
+      const len=url.length, kb_=Math.round(len/1024);
+      const warn=el('p','hint');
+      warn.innerHTML='링크 길이 <b>'+(len<10000?len.toLocaleString()+'자':kb_.toLocaleString()+'KB')+'</b>'+
+        (len>60000?' — <b class="warn-t">너무 깁니다.</b> 메신저 · SNS 에서 잘릴 수 있어요. 사진을 <b>작게</b>나 <b>빼기</b>로 하거나 <b>틀 파일</b>로 보내세요.':
+         len>8000?' — 카카오톡 · 디스코드는 대개 되지만, 트위터(X) 같은 곳에선 잘릴 수 있어요.':' — 어디에 붙여도 괜찮은 길이예요.');
+      out.appendChild(warn);
+      const row=el('div','row wrap');
+      const cp=el('button','btn primary',ico('copy')+'복사');
+      on(cp,'click',async()=>{ ta.select(); const ok=await copyText(url); toast(ok?'링크를 복사했습니다':'복사하지 못했습니다 — 글을 길게 눌러 복사하세요',ok?'':'warn'); });
+      row.appendChild(cp);
+      if(navigator.share){ const sh=el('button','btn',ico('share')+'보내기'); on(sh,'click',()=>navigator.share({title:runsText(S.doc.title.runs)||'이메레스',url:url}).catch(()=>{})); row.appendChild(sh); }
+      const op=el('button','btn ghost','새 창에서 보기'); on(op,'click',()=>window.open(url,'_blank','noopener')); row.appendChild(op);
+      out.appendChild(row);
+    }catch(e){ console.error(e); toast('링크를 만들지 못했습니다','warn'); reset(); }
+    finally{ busyNow=false; mk.disabled=false; mk.innerHTML=ico('link')+'링크 만들기'; }
+  }
+  const ff=el('div','share-file');
+  ff.appendChild(el('span','hint','링크가 너무 길거나 잘리면'));
+  ff.appendChild(UI.btn(ico('save')+'틀 파일 저장',()=>saveFrameFile(),'ghost sm'));
+  body.appendChild(ff);
+  Modal.open({title:'링크로 공유',body:body,buttons:[{t:'닫기'}]});
+}

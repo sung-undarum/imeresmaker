@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>이메레스 메이커</title>
+<meta name="description" content="칸을 뚫어 이메레스 · 첫인상표 · 구절판 틀을 만들고, 투명 · 흰 배경 PNG 나 바로 채우는 링크로 나눠 주는 메이커.">
+<meta name="theme-color" content="#ececed">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css?v=__VER__">
+</head>
+<body>
+<header class="topbar">
+  <div class="tb-left">
+    <button class="btn ico hide-m" id="btnRailL" title="왼쪽 패널 접기"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+    <span class="mark"><i></i><span>이메레스</span></span>
+    <div class="modesw" id="modeSw" role="tablist" aria-label="틀 종류">
+      <button data-mode="grid" role="tab"><span class="l-long">이메레스</span><span class="l-short">이메레스</span></button>
+      <button data-mode="first" role="tab"><span class="l-long">첫인상표</span><span class="l-short">첫인상</span></button>
+      <button data-mode="gjp" role="tab"><span class="l-long">구절판</span><span class="l-short">구절판</span></button>
+    </div>
+    <span class="fill-tag">빈칸 채우기</span>
+    <input id="docTitle" class="doc-title" placeholder="파일 이름" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="tb-right">
+    <button class="btn ico hide-m" id="btnUndo" title="되돌리기 (Ctrl+Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="btn ico hide-m" id="btnRedo" title="다시 실행 (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <span class="tb-sep hide-m"></span>
+    <button class="btn ico" id="btnDark" title="어두운 화면"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+    <button class="btn ico" id="btnHelp" title="사용법 · 글꼴 저작권">?</button>
+    <button class="btn ghost no-fill" id="btnShare" title="링크로 공유 — 참여 링크 · 편집 링크"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span class="tb-lbl">공유</span></button>
+    <span class="exp-wrap">
+      <button class="btn primary" id="btnExport" title="투명 배경 PNG 로 저장 (▾ 흰 배경 · 틀 파일)">저장</button><button class="btn primary exp-more" id="btnExportOpt" aria-label="저장 형식"><svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg><span class="gi-t">▾</span></button>
+      <div class="menu" id="expMenu" hidden></div>
+    </span>
+  </div>
+</header>
+
+<main class="shell">
+  <aside class="rail rail-l" id="railL">
+    <div class="rail-head">
+      <div class="tabsw" id="tabs">
+        <button data-tab="frame" class="on">틀</button>
+        <button data-tab="style">꾸미기</button>
+        <button data-tab="settings">설정</button>
+        <button data-tab="fill" class="fill-only">채우기</button>
+      </div>
+    </div>
+    <div class="rail-scroll" id="railScroll">
+      <div data-pane="frame" id="paneFrame"></div>
+      <div data-pane="style" id="paneStyle" hidden></div>
+      <div data-pane="settings" id="paneSettings" hidden></div>
+      <div data-pane="fill" id="paneFill" hidden></div>
+    </div>
+    <div class="rsz rsz-x" id="rszX" title="끌어서 패널 폭 · 두 번 누르면 처음대로"><i></i></div>
+  </aside>
+
+  <div class="stage" id="stage">
+    <div class="bgbar" id="bgBar" hidden></div>
+    <div class="viewport" id="viewport">
+      <div class="pagehost" id="pageHost"></div>
+      <div class="underbar" id="underbar"></div>
+    </div>
+    <div class="rcol" id="rcol"><div class="hist-pill" id="histPill" hidden><button id="btnUndoM" title="되돌리기" aria-label="되돌리기" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button id="btnRedoM" title="다시 실행" aria-label="다시 실행" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button></div><div class="dock" id="toolDock"></div><div class="zrow" id="zoomRow"><div class="zoombar" id="zoomBar" hidden></div></div></div>
+    <div class="rsz rsz-y" id="rszY" title="끌어서 미리보기 높이 · 두 번 누르면 처음대로"><i></i></div>
+  </div>
+
+  <aside class="rail rail-r" id="railR" hidden>
+    <div class="rsz rsz-r" id="rszR" title="끌어서 패널 폭 · 두 번 누르면 처음대로"><i></i></div>
+    <div class="sheet-grip" title="끌어서 높이 · 누르면 접기"><i></i></div>
+    <div class="rail-scroll" id="inspector"></div>
+  </aside>
+</main>
+
+<div id="modals"></div>
+<script src="app.js?v=__VER__"></script>
+</body>
+</html>
