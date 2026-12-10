@@ -1,4 +1,4 @@
-/* 이메레스 메이커 — 빌드 1.0.0-d47d9430 */
+/* 이메레스 메이커 — 빌드 1.0.0-23679373 */
 /* ══════════════════════════════════════════════════════════
    먼백업 — 앱 화면: 연회색 바탕 · 반투명 레일 · 12px 라운드.
    용지(발췌 이미지)는 render.css 가 따로 그린다.
@@ -15,7 +15,7 @@
   --sans:"MM Pretendard",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   --shadow-1:0 1px 2px rgba(0,0,0,.05),0 0 0 .5px rgba(0,0,0,.06);
   --shadow-2:0 12px 40px rgba(0,0,0,.13),0 1px 3px rgba(0,0,0,.08);
-  --rail:300px;--rail-r:300px;--top:48px;--fav:32px;
+  --rail:300px;--rail-r:300px;--top:48px;--fav:0px;
   --safe-b:env(safe-area-inset-bottom,0px);
 }
 html.dark{
@@ -764,6 +764,9 @@ html.dark .toast{background:rgba(240,240,245,.95);color:#1b1b1d}
 .bgbar.tight .bgdot.ico{padding:0 4px}
 .bgbar.tighter .bgdot.photo{padding:0 4px}
 .bgbar.tighter .bgdot.photo span{display:none}
+.bgbar.tight{padding-left:10px}
+.bgbar.tighter .bgdot.size{padding:0 9px}
+.bgbar.tighter .bgdot.size i{display:none}
 .bgdot{display:inline-flex;align-items:center;gap:6px;height:27px;padding:0 11px 0 4px;border-radius:99px;background:var(--panel-solid);box-shadow:var(--shadow-1);font-size:11.5px;font-weight:550;color:var(--ink-2)}
 .bgdot i{width:19px;height:19px;border-radius:99px;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.22);
   background-image:repeating-conic-gradient(#d8d8dc 0 25%,#fff 0 50%);background-size:8px 8px}
@@ -1003,7 +1006,7 @@ textarea.art-in{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   /* 아래 칸에서 글 쓰는 동안(키보드): 미리보기 · 즐겨찾기 줄도 같이 흘러 키보드 위로, 윗줄만 남는다 */
   body.kb-open .stage,body.kb-open .favbar{position:relative;top:auto}
   .rsz-y{display:block}
-  .viewport{padding:18px 22px 8px;overflow:auto;flex:1 1 auto;min-height:0}
+  .viewport{padding:18px 22px 8px;overflow:auto;flex:1 1 auto;min-height:0;touch-action:pan-x pan-y}
   .rail-l{order:2;width:100%;flex:0 0 auto;border-right:0;border-top:.5px solid var(--sep);background:var(--panel-solid)}
   body.rail-l-off .rail-l{display:flex}
   .rail-head{padding:10px 12px 8px;background:var(--panel-solid)}

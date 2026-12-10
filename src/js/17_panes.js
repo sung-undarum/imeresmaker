@@ -501,7 +501,7 @@ function sizeLabel(){ const pg=Preview.page; if(!pg) return '—'; const pl=page
 function bgBarSync(){
   /* 펼친 칸이 없으면 통째로 다시 (되돌리기 · 다른 곳에서 바꾼 값까지 맞춘다) — 펼쳐 둔 동안은 슬라이더를 끊지 않게 숫자만 */
   if(!S.ui.bgOpen){ const sig=JSON.stringify([S.doc.kind,S.doc.frame.color,S.doc.hole.line.on,S.doc.title.on,S.ui.checker,S.fill?1:0]); if(sig!==bgBarSync.sig){ bgBarSync.sig=sig; bgBar(); return; } }
-  const v=$('#bgBar .szv'); if(v) v.textContent=sizeLabel();
+  const v=$('#bgBar .szv'); if(v){ const t=sizeLabel(); if(v.textContent!==t){ v.textContent=t; dockPlace(); } }
 }
 /* 틀 전체를 같은 비율로 */
 function scaleDoc(d,k){
