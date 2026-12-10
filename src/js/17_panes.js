@@ -163,6 +163,13 @@ function frameFirst(p,d){
     if(F.side.length<4) g.body.appendChild(UI.btn(gico('plus','+')+' 칸 더하기',()=>rebuildFirst({side:F.side.concat(['현인상'])}),'ghost sm'));
   }
   p.appendChild(g);
+  /* 장 나누기: 줄은 쪼개지 않고, 앞 장부터 한 줄씩 더 */
+  const nU=pageUnits(d).units.length, pg=Math.max(1,Math.min(Math.round(+F.pages||1),nU));
+  const gp=UI.grp('장 나누기',{help:'저장할 때 여러 장으로 나눕니다. 한 줄은 쪼개지 않고, 딱 나누어지지 않으면 <b>앞 장이 한 줄 더</b> 많습니다. 미리보기의 파란 점선이 나뉘는 자리예요.'});
+  const pl=pagePlan(d);
+  gp.body.appendChild(UI.fld('장 수',UI.slider({min:1,max:Math.max(2,Math.min(10,nU)),step:1,value:pg,unit:'장',onChange:v=>{ change(dd=>{ dd.first.pages=v; }); paneFrame(); }})));
+  if(pl) gp.body.appendChild(el('p','hint',pl.pages.map(q=>{ const u=pageUnits(d).units.filter(x=>x[0]>=q[0]&&x[1]<=q[1]).length; return u+'줄'; }).join(' + ')));
+  p.appendChild(gp);
   const g2=UI.grp('칸 크기',{fold:true,key:'firstSize'});
   g2.body.appendChild(UI.fld('캐릭터 칸 폭',UI.slider({min:80,max:800,step:2,value:F.cw,unit:'px',onChange:v=>rebuildFirst({cw:v})})));
   g2.body.appendChild(UI.fld('캐릭터 칸 높이',UI.slider({min:80,max:800,step:2,value:F.ch,unit:'px',onChange:v=>rebuildFirst({ch:v})})));
@@ -486,7 +493,7 @@ function bgBar(){
   }
   b.appendChild(pill);
 }
-function sizeLabel(){ const pg=Preview.page; return pg?pg.offsetWidth+'×'+pg.offsetHeight:'—'; }
+function sizeLabel(){ const pg=Preview.page; if(!pg) return '—'; const pl=pagePlan(S.doc); return pg.offsetWidth+'×'+pg.offsetHeight+(pl?' · '+pl.pages.length+'장':''); }
 function bgBarSync(){
   /* 펼친 칸이 없으면 통째로 다시 (되돌리기 · 다른 곳에서 바꾼 값까지 맞춘다) — 펼쳐 둔 동안은 슬라이더를 끊지 않게 숫자만 */
   if(!S.ui.bgOpen){ const sig=JSON.stringify([S.doc.kind,S.doc.frame.color,S.doc.hole.line.on,S.doc.title.on,S.ui.checker,S.fill?1:0]); if(sig!==bgBarSync.sig){ bgBarSync.sig=sig; bgBar(); return; } }

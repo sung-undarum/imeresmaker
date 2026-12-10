@@ -1305,3 +1305,8 @@ body.fill .modesw,body.fill .no-fill,body.fill #tabs button:not(.fill-only),body
 .qh-row{display:flex;justify-content:flex-end;margin:4px 0 0}
 .pop-help{display:block;max-width:min(300px,calc(100vw - 16px));padding:10px 12px;font-size:12px;line-height:1.6;color:var(--ink-2);word-break:keep-all;z-index:120}
 .pop-help b{color:var(--ink)}
+/* 첫인상표 장 나누기 자리 */
+.pg-brk{position:absolute;left:0;height:0;border-top:2px dashed var(--accent);pointer-events:none;z-index:6}
+.pg-brk b{position:absolute;right:-8px;top:0;transform:translate(100%,-50%);font-size:11px;font-weight:750;color:#fff;background:var(--accent);border-radius:99px;padding:2px 8px;white-space:nowrap}
+.pg-brk.first{border-top:0}
+.pg-brk.first b{top:10px}

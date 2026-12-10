@@ -186,3 +186,54 @@ function holeCount(d){
   const holes=list.filter(c=>c&&c.role==='hole');
   return {all:holes.length,filled:holes.filter(c=>c.img||(c.txt&&runsText(c.txt.runs).trim())).length};
 }
+
+/* ---------- 첫인상표 장 나누기 ----------
+   한 줄(캐릭터 칸 + 그 빈칸처럼 붙어 있는 줄 묶음)은 쪼개지 않는다.
+   줄 묶음 n 개를 P 장에: 앞 장부터 하나씩 더 (7줄 · 2장 → 4 + 3, 10줄 · 3장 → 4 + 3 + 3).
+   옆 형식의 머리 줄(캐릭터 · 첫인상 · 현인상)은 장마다 다시 넣는다 */
+function pageUnits(d){
+  const g=d.grid, R=g.rows.length, head=d.first&&d.first.fmt==='side'?1:0;
+  const cross=new Array(R).fill(false);   /* cross[r]: r 과 r+1 사이를 합친 칸이 걸침 */
+  Object.keys(g.cells).forEach(function(k){
+    const p=gPos(k), c=g.cells[k], rs=c.rs||1;
+    for(let r=p[0];r<p[0]+rs-1;r++) cross[r]=true;
+  });
+  const units=[]; let a=head;
+  for(let r=head;r<R;r++){
+    const last=r===R-1;
+    if(last||(g.rg[r]==='o'&&!cross[r])){ units.push([a,r]); a=r+1; }
+  }
+  return {head:head,units:units};
+}
+function pagePlan(d){
+  const P0=d.kind==='first'?Math.round(+(d.first&&d.first.pages)||1):1;
+  if(P0<=1||!d.grid) return null;
+  const U=pageUnits(d), n=U.units.length, P=Math.min(P0,n);
+  if(P<=1) return null;
+  const base=Math.floor(n/P), rem=n%P, pages=[];
+  let i=0;
+  for(let p=0;p<P;p++){ const c=base+(p<rem?1:0); pages.push([U.units[i][0],U.units[i+c-1][1]]); i+=c; }
+  return {head:U.head,pages:pages};
+}
+/* 장 하나의 문서: 고른 줄(+ 머리 줄)만 남긴 표 */
+function pageDoc(d,head,a,b){
+  const g=d.grid, keep=[];
+  for(let r=0;r<head;r++) keep.push(r);
+  for(let r=a;r<=b;r++) keep.push(r);
+  const map={}; keep.forEach((r,i)=>{ map[r]=i; });
+  const ng={cols:g.cols.slice(),cg:g.cg.slice(),rows:keep.map(r=>g.rows[r]),rg:[],cells:{}};
+  for(let i=1;i<keep.length;i++) ng.rg.push(keep[i]===keep[i-1]+1?g.rg[keep[i-1]]:'o');
+  Object.keys(g.cells).forEach(function(k){
+    const p=gPos(k); if(map[p[0]]==null) return;
+    const c=clone(g.cells[k]);
+    if(c.rs>1){ let rs=1; while(rs<c.rs&&map[p[0]+rs]===map[p[0]]+rs) rs++; if(rs>1) c.rs=rs; else delete c.rs; }
+    ng.cells[ck(map[p[0]],p[1])]=c;
+  });
+  const nd=clone(d); nd.grid=ng; if(nd.first) nd.first.pages=1;
+  return nd;
+}
+/* 저장할 장들 (나누지 않으면 [d]) */
+function docPages(d){
+  const pl=pagePlan(d); if(!pl) return [d];
+  return pl.pages.map(p=>pageDoc(d,pl.head,p[0],p[1]));
+}

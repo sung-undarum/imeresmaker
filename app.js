@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-9e2c2ba8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-0c10215f (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-9e2c2ba8';
+const VERSION='1.0.0-0c10215f';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1768,7 +1768,7 @@ function gridFromPreset(p){
 
 /* ---------- 첫인상표 ----------
    fmt: below(캐릭터 아래 빈칸) · side(캐릭터 옆에 첫인상 · 현인상) */
-const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70};
+const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70,pages:1};
 function firstGrid(F,keep){
   const g={cols:[],rows:[],cg:[],rg:[],cells:{}};
   const chars=(keep&&keep.chars)||[], blanks=(keep&&keep.blanks)||[];
@@ -2108,6 +2108,57 @@ function holeCount(d){
   const list=d.kind==='gjp'?d.gjp.cells:Object.keys(d.grid.cells).map(k=>d.grid.cells[k]);
   const holes=list.filter(c=>c&&c.role==='hole');
   return {all:holes.length,filled:holes.filter(c=>c.img||(c.txt&&runsText(c.txt.runs).trim())).length};
+}
+
+/* ---------- 첫인상표 장 나누기 ----------
+   한 줄(캐릭터 칸 + 그 빈칸처럼 붙어 있는 줄 묶음)은 쪼개지 않는다.
+   줄 묶음 n 개를 P 장에: 앞 장부터 하나씩 더 (7줄 · 2장 → 4 + 3, 10줄 · 3장 → 4 + 3 + 3).
+   옆 형식의 머리 줄(캐릭터 · 첫인상 · 현인상)은 장마다 다시 넣는다 */
+function pageUnits(d){
+  const g=d.grid, R=g.rows.length, head=d.first&&d.first.fmt==='side'?1:0;
+  const cross=new Array(R).fill(false);   /* cross[r]: r 과 r+1 사이를 합친 칸이 걸침 */
+  Object.keys(g.cells).forEach(function(k){
+    const p=gPos(k), c=g.cells[k], rs=c.rs||1;
+    for(let r=p[0];r<p[0]+rs-1;r++) cross[r]=true;
+  });
+  const units=[]; let a=head;
+  for(let r=head;r<R;r++){
+    const last=r===R-1;
+    if(last||(g.rg[r]==='o'&&!cross[r])){ units.push([a,r]); a=r+1; }
+  }
+  return {head:head,units:units};
+}
+function pagePlan(d){
+  const P0=d.kind==='first'?Math.round(+(d.first&&d.first.pages)||1):1;
+  if(P0<=1||!d.grid) return null;
+  const U=pageUnits(d), n=U.units.length, P=Math.min(P0,n);
+  if(P<=1) return null;
+  const base=Math.floor(n/P), rem=n%P, pages=[];
+  let i=0;
+  for(let p=0;p<P;p++){ const c=base+(p<rem?1:0); pages.push([U.units[i][0],U.units[i+c-1][1]]); i+=c; }
+  return {head:U.head,pages:pages};
+}
+/* 장 하나의 문서: 고른 줄(+ 머리 줄)만 남긴 표 */
+function pageDoc(d,head,a,b){
+  const g=d.grid, keep=[];
+  for(let r=0;r<head;r++) keep.push(r);
+  for(let r=a;r<=b;r++) keep.push(r);
+  const map={}; keep.forEach((r,i)=>{ map[r]=i; });
+  const ng={cols:g.cols.slice(),cg:g.cg.slice(),rows:keep.map(r=>g.rows[r]),rg:[],cells:{}};
+  for(let i=1;i<keep.length;i++) ng.rg.push(keep[i]===keep[i-1]+1?g.rg[keep[i-1]]:'o');
+  Object.keys(g.cells).forEach(function(k){
+    const p=gPos(k); if(map[p[0]]==null) return;
+    const c=clone(g.cells[k]);
+    if(c.rs>1){ let rs=1; while(rs<c.rs&&map[p[0]+rs]===map[p[0]]+rs) rs++; if(rs>1) c.rs=rs; else delete c.rs; }
+    ng.cells[ck(map[p[0]],p[1])]=c;
+  });
+  const nd=clone(d); nd.grid=ng; if(nd.first) nd.first.pages=1;
+  return nd;
+}
+/* 저장할 장들 (나누지 않으면 [d]) */
+function docPages(d){
+  const pl=pagePlan(d); if(!pl) return [d];
+  return pl.pages.map(p=>pageDoc(d,pl.head,p[0],p[1]));
 }
 
 /* ============================================================
@@ -2486,15 +2537,23 @@ async function renderCanvas(doc,o){
   }finally{ host.remove(); }
 }
 async function exportPng(bg){
-  busy(true,'이미지를 만드는 중…');
+  const docs=docPages(S.doc), N=docs.length;
+  busy(true,N>1?'이미지 '+N+'장을 만드는 중…':'이미지를 만드는 중…');
   try{
-    const r=await renderCanvas(S.doc,{scale:Settings.scale||2,bg:bg});
-    const blob=await canvasToBlob(r.canvas,'image/png');
-    const name=(safeName(S.doc.name||runsText(S.doc.title.runs))||KIND_NAME[S.doc.kind])+'_'+(bg==='white'?'흰배경':'투명')+'_'+stamp()+'.png';
-    downloadBlob(blob,name);
-    if(IS_TOUCH) showOutputs([{name:name,blob:blob,w:r.w,h:r.h}]);
-    else toast('저장했습니다 · '+r.w+'×'+r.h+(bg==='white'?' · 흰 배경':' · 투명 배경'));
-    if(r.scale<(Settings.scale||2)-.01) toast('틀이 너무 커서 배율을 '+r.scale+'× 로 낮췄습니다','warn');
+    const base=(safeName(S.doc.name||runsText(S.doc.title.runs))||KIND_NAME[S.doc.kind])+'_'+(bg==='white'?'흰배경':'투명')+'_'+stamp();
+    const out=[]; let low=false;
+    for(let i=0;i<N;i++){
+      const r=await renderCanvas(docs[i],{scale:Settings.scale||2,bg:bg});
+      const blob=await canvasToBlob(r.canvas,'image/png');
+      const name=base+(N>1?'_'+(i+1)+'장':'')+'.png';
+      downloadBlob(blob,name);
+      out.push({name:name,blob:blob,w:r.w,h:r.h});
+      if(r.scale<(Settings.scale||2)-.01) low=r.scale;
+      if(N>1) await new Promise(res=>setTimeout(res,250));   /* 여러 장을 한 번에 받을 때 브라우저가 막지 않게 */
+    }
+    if(IS_TOUCH||N>1) showOutputs(out);
+    else toast('저장했습니다 · '+out[0].w+'×'+out[0].h+(bg==='white'?' · 흰 배경':' · 투명 배경'));
+    if(low) toast('틀이 너무 커서 배율을 '+low+'× 로 낮췄습니다','warn');
   }catch(e){
     console.error(e);
     toast('이미지를 만들지 못했습니다 — 브라우저를 최신으로 올려 주세요','warn');
@@ -2951,7 +3010,7 @@ const Preview={
   overlays:function(){
     const o=this.ovl; if(!o||!this.page) return;
     if(this._hold) return;
-    if(renderQ) return;   /* 곧 다시 그린다: 그린 뒤에 손잡이를 놓는다 */   /* 머리 끄는 중: 손잡이를 다시 만들지 않는다 */
+    if(renderQ) return;   /* 곧 다시 그린다: 그린 뒤에 손잡이를 놓는다 */
     o.innerHTML='';
     selClean();
     const E=S.ui.edit;
@@ -2989,7 +3048,20 @@ const Preview={
       on(b,'click',e=>{ e.stopPropagation(); choosePhoto(G.k); });
       o.appendChild(b);
     });
+    this.breaks();
     if(S.doc.kind!=='gjp'&&!S.fill) this.heads();
+  },
+  /* 장 나누기 자리: 줄 사이에 점선 + 'N장' */
+  breaks:function(){
+    const pl=pagePlan(S.doc), geo=this.page&&this.page._geo; if(!pl||!geo||!geo.Y) return;
+    const o=this.ovl, s=this.scale, of=this.gridOff(), W=this.page.offsetWidth*s, g=S.doc.grid;
+    const tag=el('div','pg-brk first'); tag.style.top='0px'; tag.style.width=W+'px'; tag.innerHTML='<b>1장</b>'; o.appendChild(tag);
+    pl.pages.forEach(function(p,i){
+      if(!i) return;
+      const r=p[0], end=geo.Y.xs[r-1]+g.rows[r-1], y=(of.y+(end+geo.Y.xs[r])/2)*s;
+      const n=el('div','pg-brk'); n.style.top=y+'px'; n.style.width=W+'px'; n.innerHTML='<b>'+(i+1)+'장</b>';
+      o.appendChild(n);
+    });
   },
   /* 표 머리: 열(A B C …) 위 · 행(1 2 3 …) 왼쪽. 누르면 고르기(Shift 로 넓히기), 머리 사이를 끌면 크기, 끝의 ＋ 로 더하기 */
   heads:function(){
@@ -3812,6 +3884,13 @@ function frameFirst(p,d){
     if(F.side.length<4) g.body.appendChild(UI.btn(gico('plus','+')+' 칸 더하기',()=>rebuildFirst({side:F.side.concat(['현인상'])}),'ghost sm'));
   }
   p.appendChild(g);
+  /* 장 나누기: 줄은 쪼개지 않고, 앞 장부터 한 줄씩 더 */
+  const nU=pageUnits(d).units.length, pg=Math.max(1,Math.min(Math.round(+F.pages||1),nU));
+  const gp=UI.grp('장 나누기',{help:'저장할 때 여러 장으로 나눕니다. 한 줄은 쪼개지 않고, 딱 나누어지지 않으면 <b>앞 장이 한 줄 더</b> 많습니다. 미리보기의 파란 점선이 나뉘는 자리예요.'});
+  const pl=pagePlan(d);
+  gp.body.appendChild(UI.fld('장 수',UI.slider({min:1,max:Math.max(2,Math.min(10,nU)),step:1,value:pg,unit:'장',onChange:v=>{ change(dd=>{ dd.first.pages=v; }); paneFrame(); }})));
+  if(pl) gp.body.appendChild(el('p','hint',pl.pages.map(q=>{ const u=pageUnits(d).units.filter(x=>x[0]>=q[0]&&x[1]<=q[1]).length; return u+'줄'; }).join(' + ')));
+  p.appendChild(gp);
   const g2=UI.grp('칸 크기',{fold:true,key:'firstSize'});
   g2.body.appendChild(UI.fld('캐릭터 칸 폭',UI.slider({min:80,max:800,step:2,value:F.cw,unit:'px',onChange:v=>rebuildFirst({cw:v})})));
   g2.body.appendChild(UI.fld('캐릭터 칸 높이',UI.slider({min:80,max:800,step:2,value:F.ch,unit:'px',onChange:v=>rebuildFirst({ch:v})})));
@@ -4135,7 +4214,7 @@ function bgBar(){
   }
   b.appendChild(pill);
 }
-function sizeLabel(){ const pg=Preview.page; return pg?pg.offsetWidth+'×'+pg.offsetHeight:'—'; }
+function sizeLabel(){ const pg=Preview.page; if(!pg) return '—'; const pl=pagePlan(S.doc); return pg.offsetWidth+'×'+pg.offsetHeight+(pl?' · '+pl.pages.length+'장':''); }
 function bgBarSync(){
   /* 펼친 칸이 없으면 통째로 다시 (되돌리기 · 다른 곳에서 바꾼 값까지 맞춘다) — 펼쳐 둔 동안은 슬라이더를 끊지 않게 숫자만 */
   if(!S.ui.bgOpen){ const sig=JSON.stringify([S.doc.kind,S.doc.frame.color,S.doc.hole.line.on,S.doc.title.on,S.ui.checker,S.fill?1:0]); if(sig!==bgBarSync.sig){ bgBarSync.sig=sig; bgBar(); return; } }
@@ -4494,7 +4573,7 @@ async function boot(){
   if(['grid','first','gjp'].indexOf(kind)<0) kind='grid';
   await loadKind(kind);
   wire();
-  if(/[?&]debug\b/.test(location.search)) window.__im={S:S,Preview:Preview,change:change,renderCanvas:renderCanvas,packShare:packShare,unpackShare:unpackShare,shareDoc:shareDoc,shareUrl:shareUrl,Assets:Assets,setPhoto:setPhoto,newDoc:newDoc,fixDoc:fixDoc,refreshAll:refreshAll,switchKind:switchKind,GRID_PRESETS:GRID_PRESETS,replaceDoc:replaceDoc,gridMerge:gridMerge,gridDup:gridDup,setGjpN:setGjpN,rebuildFirst:rebuildFirst,firstDoc:firstDoc,FIRST_PRESETS:FIRST_PRESETS,setDark:setDark,gridFromPreset:gridFromPreset,docGeo:docGeo,Hist:Hist};
+  if(/[?&]debug\b/.test(location.search)) window.__im={S:S,Preview:Preview,change:change,renderCanvas:renderCanvas,packShare:packShare,unpackShare:unpackShare,shareDoc:shareDoc,shareUrl:shareUrl,Assets:Assets,setPhoto:setPhoto,newDoc:newDoc,fixDoc:fixDoc,refreshAll:refreshAll,switchKind:switchKind,GRID_PRESETS:GRID_PRESETS,replaceDoc:replaceDoc,gridMerge:gridMerge,gridDup:gridDup,setGjpN:setGjpN,rebuildFirst:rebuildFirst,firstDoc:firstDoc,FIRST_PRESETS:FIRST_PRESETS,setDark:setDark,docPages:docPages,pagePlan:pagePlan,rebuildFirst:rebuildFirst,gridFromPreset:gridFromPreset,docGeo:docGeo,Hist:Hist};
   const h=await fromHash();
   let tab='frame'; try{ tab=localStorage.getItem('im.tab')||'frame'; }catch(e){}
   setTab(S.fill?'fill':tab);

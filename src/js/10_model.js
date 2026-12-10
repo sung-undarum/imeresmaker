@@ -68,7 +68,7 @@ function gridFromPreset(p){
 
 /* ---------- 첫인상표 ----------
    fmt: below(캐릭터 아래 빈칸) · side(캐릭터 옆에 첫인상 · 현인상) */
-const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70};
+const FIRST0={fmt:'below',n:16,per:4,cw:220,ch:220,bh:120,sw:260,head:'캐릭터',side:['첫인상','현인상'],headH:70,pages:1};
 function firstGrid(F,keep){
   const g={cols:[],rows:[],cg:[],rg:[],cells:{}};
   const chars=(keep&&keep.chars)||[], blanks=(keep&&keep.blanks)||[];

@@ -246,7 +246,7 @@ const Preview={
   overlays:function(){
     const o=this.ovl; if(!o||!this.page) return;
     if(this._hold) return;
-    if(renderQ) return;   /* 곧 다시 그린다: 그린 뒤에 손잡이를 놓는다 */   /* 머리 끄는 중: 손잡이를 다시 만들지 않는다 */
+    if(renderQ) return;   /* 곧 다시 그린다: 그린 뒤에 손잡이를 놓는다 */
     o.innerHTML='';
     selClean();
     const E=S.ui.edit;
@@ -284,7 +284,20 @@ const Preview={
       on(b,'click',e=>{ e.stopPropagation(); choosePhoto(G.k); });
       o.appendChild(b);
     });
+    this.breaks();
     if(S.doc.kind!=='gjp'&&!S.fill) this.heads();
+  },
+  /* 장 나누기 자리: 줄 사이에 점선 + 'N장' */
+  breaks:function(){
+    const pl=pagePlan(S.doc), geo=this.page&&this.page._geo; if(!pl||!geo||!geo.Y) return;
+    const o=this.ovl, s=this.scale, of=this.gridOff(), W=this.page.offsetWidth*s, g=S.doc.grid;
+    const tag=el('div','pg-brk first'); tag.style.top='0px'; tag.style.width=W+'px'; tag.innerHTML='<b>1장</b>'; o.appendChild(tag);
+    pl.pages.forEach(function(p,i){
+      if(!i) return;
+      const r=p[0], end=geo.Y.xs[r-1]+g.rows[r-1], y=(of.y+(end+geo.Y.xs[r])/2)*s;
+      const n=el('div','pg-brk'); n.style.top=y+'px'; n.style.width=W+'px'; n.innerHTML='<b>'+(i+1)+'장</b>';
+      o.appendChild(n);
+    });
   },
   /* 표 머리: 열(A B C …) 위 · 행(1 2 3 …) 왼쪽. 누르면 고르기(Shift 로 넓히기), 머리 사이를 끌면 크기, 끝의 ＋ 로 더하기 */
   heads:function(){

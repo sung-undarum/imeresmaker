@@ -89,15 +89,23 @@ async function renderCanvas(doc,o){
   }finally{ host.remove(); }
 }
 async function exportPng(bg){
-  busy(true,'이미지를 만드는 중…');
+  const docs=docPages(S.doc), N=docs.length;
+  busy(true,N>1?'이미지 '+N+'장을 만드는 중…':'이미지를 만드는 중…');
   try{
-    const r=await renderCanvas(S.doc,{scale:Settings.scale||2,bg:bg});
-    const blob=await canvasToBlob(r.canvas,'image/png');
-    const name=(safeName(S.doc.name||runsText(S.doc.title.runs))||KIND_NAME[S.doc.kind])+'_'+(bg==='white'?'흰배경':'투명')+'_'+stamp()+'.png';
-    downloadBlob(blob,name);
-    if(IS_TOUCH) showOutputs([{name:name,blob:blob,w:r.w,h:r.h}]);
-    else toast('저장했습니다 · '+r.w+'×'+r.h+(bg==='white'?' · 흰 배경':' · 투명 배경'));
-    if(r.scale<(Settings.scale||2)-.01) toast('틀이 너무 커서 배율을 '+r.scale+'× 로 낮췄습니다','warn');
+    const base=(safeName(S.doc.name||runsText(S.doc.title.runs))||KIND_NAME[S.doc.kind])+'_'+(bg==='white'?'흰배경':'투명')+'_'+stamp();
+    const out=[]; let low=false;
+    for(let i=0;i<N;i++){
+      const r=await renderCanvas(docs[i],{scale:Settings.scale||2,bg:bg});
+      const blob=await canvasToBlob(r.canvas,'image/png');
+      const name=base+(N>1?'_'+(i+1)+'장':'')+'.png';
+      downloadBlob(blob,name);
+      out.push({name:name,blob:blob,w:r.w,h:r.h});
+      if(r.scale<(Settings.scale||2)-.01) low=r.scale;
+      if(N>1) await new Promise(res=>setTimeout(res,250));   /* 여러 장을 한 번에 받을 때 브라우저가 막지 않게 */
+    }
+    if(IS_TOUCH||N>1) showOutputs(out);
+    else toast('저장했습니다 · '+out[0].w+'×'+out[0].h+(bg==='white'?' · 흰 배경':' · 투명 배경'));
+    if(low) toast('틀이 너무 커서 배율을 '+low+'× 로 낮췄습니다','warn');
   }catch(e){
     console.error(e);
     toast('이미지를 만들지 못했습니다 — 브라우저를 최신으로 올려 주세요','warn');
