@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-014e585b (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-13b08ef8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-014e585b';
+const VERSION='1.0.0-13b08ef8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -4483,6 +4483,7 @@ function wire(){
   const ti=$('#docTitle'); ti.value=S.doc.name||'';
   on(ti,'input',debounce(()=>change(d=>{ d.name=ti.value; },{render:false}),300));
   on(document,'keydown',function(e){
+    if(e.key==='Escape'&&Modal.stack.length){ e.preventDefault(); Modal.stack[Modal.stack.length-1].close(); return; }
     const a=document.activeElement||{};
     const typing=/INPUT|TEXTAREA|SELECT/.test(a.tagName||'')||a.isContentEditable;
     const mod=e.ctrlKey||e.metaKey;

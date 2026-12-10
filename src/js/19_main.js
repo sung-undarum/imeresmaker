@@ -200,6 +200,7 @@ function wire(){
   const ti=$('#docTitle'); ti.value=S.doc.name||'';
   on(ti,'input',debounce(()=>change(d=>{ d.name=ti.value; },{render:false}),300));
   on(document,'keydown',function(e){
+    if(e.key==='Escape'&&Modal.stack.length){ e.preventDefault(); Modal.stack[Modal.stack.length-1].close(); return; }
     const a=document.activeElement||{};
     const typing=/INPUT|TEXTAREA|SELECT/.test(a.tagName||'')||a.isContentEditable;
     const mod=e.ctrlKey||e.metaKey;
