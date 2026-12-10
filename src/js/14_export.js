@@ -85,7 +85,10 @@ async function renderCanvas(doc,o){
     await raf();
     settlePage(page);
     const fontCss=await Fonts.embed(keys,fontTextMap([page],keys));
-    return await pageToCanvas(page,o.scale||2,fontCss);
+    const pr=page.getBoundingClientRect(), gr=page._grid.getBoundingClientRect(), sx=pr.width/(page.offsetWidth||pr.width)||1;
+    const r=await pageToCanvas(page,o.scale||2,fontCss);
+    r.pw=page.offsetWidth; r.ph=page.offsetHeight; r.gx=(gr.left-pr.left)/sx; r.gy=(gr.top-pr.top)/sx;
+    return r;
   }finally{ host.remove(); }
 }
 async function exportPng(bg){

@@ -149,6 +149,8 @@ function fixDoc(d){
   const base=baseDoc(kind);
   const out=merge(base,d);
   out.title.runs=runsNorm(out.title.runs);
+  const B=d.bake;
+  if(B&&typeof B.asset==='string'&&+B.w>0&&+B.h>0) out.bake={asset:B.asset,w:+B.w,h:+B.h,gx:+B.gx||0,gy:+B.gy||0}; else delete out.bake;
   out.credits=(Array.isArray(d.credits)?d.credits:[]).map(c=>Object.assign(clone(CREDIT0),c,{runs:runsNorm(c&&c.runs),id:(c&&c.id)||'c'+uid(4)}));
   if(kind==='gjp'){
     out.gjp=Object.assign(clone(GJP0),d.gjp||{});

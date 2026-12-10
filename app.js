@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-9faac983 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-d47d9430 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-9faac983';
+const VERSION='1.0.0-d47d9430';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1849,6 +1849,8 @@ function fixDoc(d){
   const base=baseDoc(kind);
   const out=merge(base,d);
   out.title.runs=runsNorm(out.title.runs);
+  const B=d.bake;
+  if(B&&typeof B.asset==='string'&&+B.w>0&&+B.h>0) out.bake={asset:B.asset,w:+B.w,h:+B.h,gx:+B.gx||0,gy:+B.gy||0}; else delete out.bake;
   out.credits=(Array.isArray(d.credits)?d.credits:[]).map(c=>Object.assign(clone(CREDIT0),c,{runs:runsNorm(c&&c.runs),id:(c&&c.id)||'c'+uid(4)}));
   if(kind==='gjp'){
     out.gjp=Object.assign(clone(GJP0),d.gjp||{});
@@ -2108,7 +2110,7 @@ function gridKeysIn(g,r0,c0,r1,c1){
 function holeCount(d){
   const list=d.kind==='gjp'?d.gjp.cells:Object.keys(d.grid.cells).map(k=>d.grid.cells[k]);
   const holes=list.filter(c=>c&&c.role==='hole');
-  return {all:holes.length,filled:holes.filter(c=>c.img||(c.txt&&runsText(c.txt.runs).trim())).length};
+  return {all:holes.length,filled:holes.filter(c=>c.img||(d.bake&&c.lock)||(c.txt&&runsText(c.txt.runs).trim())).length};
 }
 
 /* ---------- 장 나누기 (이메레스 · 첫인상표) ----------
@@ -2130,7 +2132,7 @@ function pageUnits(d){
   return {head:head,units:units};
 }
 function pagePlan(d){
-  if(d.kind==='gjp'||!d.grid) return null;
+  if(d.kind==='gjp'||!d.grid||d.bake) return null;
   const P0=Math.round(+d.pages||1);
   if(P0<=1) return null;
   const U=pageUnits(d), n=U.units.length, P=Math.min(P0,n);
@@ -2271,7 +2273,13 @@ function polyPath(P){ return 'M'+P.map(p=>round(p[0],2)+' '+round(p[1],2)).join(
    틀은 SVG 한 장: 바깥 큰 사각형에서 칸 모양을 뚫는다(evenodd) → 빈칸은 투명 그대로.
    칸에 넣은 사진 · 글은 틀 아래(사진) / 위(글 칸 · 제목)에 겹친다
    ============================================================ */
+function docCellsOf(d){ return d.kind==='gjp'?d.gjp.cells:Object.keys(d.grid.cells).map(x=>d.grid.cells[x]); }
 function docFontKeys(d){
+  if(d.bake){   /* 구운 틀: 빈칸에 쓸 글꼴만 */
+    const k=[d.text.font,'pretendard'];
+    docCellsOf(d).forEach(c=>{ if(c&&c.txt&&!c.lock){ if(c.txt.font) k.push(c.txt.font); runsFonts(c.txt.runs).forEach(f=>k.push(f)); } });
+    return k.filter((v,i,a)=>v&&a.indexOf(v)===i&&(v.indexOf('u:')!==0||Fonts.user[v.slice(2)]));
+  }
   const k=[d.title.font,d.label.font,d.text.font,'pretendard'];
   runsFonts(d.title.runs).forEach(f=>k.push(f));
   (d.credits||[]).forEach(c=>{ k.push(c.font); runsFonts(c.runs).forEach(f=>k.push(f)); });
@@ -2330,7 +2338,10 @@ function renderPage(d,opt){
   opt=opt||{};
   const geo=docGeo(d), GW=geo.W, GH=geo.H;
   const page=el('div','im-page');
-  page.style.padding=(+d.frame.pad||0)+'px';
+  /* 구운 틀(올린 글꼴을 쓴 참여 링크): 틀 · 제목 · 제목 칸 · 출처 · 채운 칸이 그림 한 장 — 빈칸만 그 아래에 그린다 */
+  const BK=d.bake&&Assets.url(d.bake.asset)?d.bake:null;
+  if(BK){ page.classList.add('baked'); page.style.width=BK.w+'px'; page.style.height=BK.h+'px'; }
+  page.style.padding=BK?'0':(+d.frame.pad||0)+'px';
   page.style.background=opt.bg==='white'?'#ffffff':'transparent';
   if(+d.frame.radius) page.style.borderRadius=(+d.frame.radius)+'px';
   const fInk=frameInk(d);
@@ -2338,7 +2349,7 @@ function renderPage(d,opt){
   const crs={top:[],bottom:[],left:[],right:[]};
   (d.credits||[]).forEach(c=>{ if(runsText(c.runs).trim()&&crs[c.side]) crs[c.side].push(c); });
   const crBox=function(side){
-    const L=crs[side]; if(!L.length) return null;
+    const L=crs[side]; if(BK||!L.length) return null;
     const v=side==='left'||side==='right';
     const w=el('div','im-crs '+side+(v?' v':''));
     if(v){ w.style.height=GH+'px'; w.style[side==='left'?'marginRight':'marginLeft']=Math.round(Math.max(10,(+d.gap.out||0)*.8))+'px'; }
@@ -2357,7 +2368,7 @@ function renderPage(d,opt){
   const top=crBox('top'); if(top) page.appendChild(top);
   /* 제목 */
   const T=d.title;
-  if(T.on&&runsText(T.runs).trim()){
+  if(!BK&&T.on&&runsText(T.runs).trim()){
     const t=el('div','im-title'); t.setAttribute('data-ttl','1');
     t.style.width=GW+'px'; t.style.textAlign=T.align||'center'; t.style.marginBottom=(+T.gapB||0)+'px';
     if(+T.dx||+T.dy) t.style.translate=(+T.dx||0)+'px '+(+T.dy||0)+'px';
@@ -2378,6 +2389,7 @@ function renderPage(d,opt){
   const rc=crBox('right'); if(rc) mid.appendChild(rc);
   page.appendChild(mid);
   const bot=crBox('bottom'); if(bot) page.appendChild(bot);
+  if(BK){ grid.style.position='absolute'; grid.style.left=(+BK.gx||0)+'px'; grid.style.top=(+BK.gy||0)+'px'; }
 
   /* 틀 SVG: 바깥은 아주 크게 그려 두고 장 밖은 장이 잘라 낸다 */
   const NS='http://www.w3.org/2000/svg';
@@ -2396,8 +2408,8 @@ function renderPage(d,opt){
   const fr=document.createElementNS(NS,'svg'); fr.setAttribute('class','im-frame'); fr.setAttribute('width',GW); fr.setAttribute('height',GH);
   const fp=document.createElementNS(NS,'path');
   fp.setAttribute('d','M-40000 -40000H40000V40000H-40000z'+holes); fp.setAttribute('fill-rule','evenodd'); fp.setAttribute('fill',d.frame.color||'#000000');
-  fr.appendChild(fp); grid.appendChild(fr);
-  if(lines){
+  fr.appendChild(fp); if(!BK) grid.appendChild(fr);
+  if(lines&&!BK){
     const ls=document.createElementNS(NS,'svg'); ls.setAttribute('class','im-lines'); ls.setAttribute('width',GW); ls.setAttribute('height',GH);
     const lp=document.createElementNS(NS,'path'); lp.setAttribute('d',lines); lp.setAttribute('fill','none'); lp.setAttribute('stroke',d.hole.line.c||'#000000'); lp.setAttribute('stroke-width',lw);
     ls.appendChild(lp); grid.appendChild(ls);
@@ -2406,6 +2418,7 @@ function renderPage(d,opt){
   geo.cells.forEach(function(G){
     const c=G.cell||{}, role=c.role||'hole';
     if(role==='blank') return;
+    if(BK&&(role!=='hole'||c.lock)) return;   /* 그림에 들어 있다 */
     if(role==='label'){
       const n=el('div','im-lbl'); n.setAttribute('data-k',G.k);
       n.style.left=G.x+'px'; n.style.top=G.y+'px'; n.style.width=G.w+'px'; n.style.height=G.h+'px';
@@ -2423,18 +2436,20 @@ function renderPage(d,opt){
     const tx=cellText(d,c,G,false);
     if(tx){ n.appendChild(tx); n.style.zIndex=3; }   /* 글은 틀 위로 (칸 밖으로는 잘린다) */
     if(!src&&!tx) n.classList.add('empty');
+    if(!src&&tx) n.style.background='#ffffff';   /* 글만 든 칸: 투명으로 저장해도 글이 읽히게 */
     if(c.lock) n.setAttribute('data-lock','1');
     grid.appendChild(n);
   });
   /* 바깥 테두리 */
   const B=d.frame.border;
-  if(B&&B.on){
+  if(B&&B.on&&!BK){
     const b=el('div','im-border'), ins=+B.inset||0;
     b.style.left=b.style.top=b.style.right=b.style.bottom=ins+'px';
     b.style.border=(+B.w||4)+'px solid '+(B.c||'#ffffff');
     if(+d.frame.radius) b.style.borderRadius=Math.max(0,+d.frame.radius-ins)+'px';
     page.appendChild(b);
   }
+  if(BK){ const im=el('img','im-bake'); im.src=Assets.url(BK.asset); im.alt=''; im.draggable=false; page.appendChild(im); }
   page._geo=geo; page._grid=grid;
   return page;
 }
@@ -2452,7 +2467,7 @@ function settlePage(page){
    EXPORT — 먼백업 그대로: 페이지 DOM → SVG foreignObject → canvas → PNG
    렌더 CSS 한 장 + 쓰인 글자가 든 글꼴 조각만 data: 로 심는다
    ============================================================ */
-const RENDER_CSS=".im-page{position:relative;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;\n  width:max-content;font-family:var(--f-ui,sans-serif);word-break:keep-all;overflow-wrap:anywhere;\n  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-text-size-adjust:100%;text-size-adjust:100%;\n  line-height:1.3;letter-spacing:0;color:#111}\n.im-page *{box-sizing:border-box;margin:0;padding:0}\n.im-page img{display:block;max-width:none}\n.im-mid{display:flex;align-items:stretch;position:relative}\n.im-grid{position:relative;flex:none}\n.im-frame{position:absolute;left:0;top:0;overflow:visible;z-index:2;pointer-events:none}\n.im-lines{position:absolute;left:0;top:0;overflow:visible;z-index:4;pointer-events:none}\n.im-hole{position:absolute;overflow:hidden;z-index:1}\n.im-hole>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}\n.im-lbl{position:absolute;overflow:hidden;z-index:3}\n.im-tx{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;z-index:2;padding:var(--tp,8px)}\n.im-tx.free{right:auto;bottom:auto;display:block;padding:0}\n.im-tt{white-space:pre-wrap;min-width:0;max-width:100%}\n.im-lbl .im-tx{z-index:1}\n.im-title{position:relative;z-index:5;flex:none}\n.im-title .im-tbox{display:inline-block;white-space:pre-wrap;max-width:100%;vertical-align:top}\n.im-cr{position:relative;z-index:5;flex:none;white-space:pre-wrap;line-height:1.35}\n.im-cr.v{writing-mode:vertical-rl}\n.im-cr+.im-cr{margin-top:.3em}\n.im-crs{display:flex;flex-direction:column;flex:none;position:relative;z-index:5}\n.im-crs.v{flex-direction:row}\n.im-crs.v .im-cr+.im-cr{margin-top:0;margin-left:.3em}\n.im-border{position:absolute;pointer-events:none;z-index:6}\n.im-page b,.im-page strong{font-weight:700}\n.im-page i,.im-page em{font-style:italic}";
+const RENDER_CSS=".im-page{position:relative;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;\n  width:max-content;font-family:var(--f-ui,sans-serif);word-break:keep-all;overflow-wrap:anywhere;\n  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;-webkit-text-size-adjust:100%;text-size-adjust:100%;\n  line-height:1.3;letter-spacing:0;color:#111}\n.im-page *{box-sizing:border-box;margin:0;padding:0}\n.im-page img{display:block;max-width:none}\n.im-mid{display:flex;align-items:stretch;position:relative}\n.im-grid{position:relative;flex:none}\n.im-frame{position:absolute;left:0;top:0;overflow:visible;z-index:2;pointer-events:none}\n.im-lines{position:absolute;left:0;top:0;overflow:visible;z-index:4;pointer-events:none}\n.im-hole{position:absolute;overflow:hidden;z-index:1}\n.im-hole>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}\n.im-lbl{position:absolute;overflow:hidden;z-index:3}\n.im-tx{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;z-index:2;padding:var(--tp,8px)}\n.im-tx.free{right:auto;bottom:auto;display:block;padding:0}\n.im-tt{white-space:pre-wrap;min-width:0;max-width:100%}\n.im-lbl .im-tx{z-index:1}\n.im-title{position:relative;z-index:5;flex:none}\n.im-title .im-tbox{display:inline-block;white-space:pre-wrap;max-width:100%;vertical-align:top}\n.im-cr{position:relative;z-index:5;flex:none;white-space:pre-wrap;line-height:1.35}\n.im-cr.v{writing-mode:vertical-rl}\n.im-cr+.im-cr{margin-top:.3em}\n.im-crs{display:flex;flex-direction:column;flex:none;position:relative;z-index:5}\n.im-crs.v{flex-direction:row}\n.im-crs.v .im-cr+.im-cr{margin-top:0;margin-left:.3em}\n.im-border{position:absolute;pointer-events:none;z-index:6}\n.im-page b,.im-page strong{font-weight:700}\n.im-page i,.im-page em{font-style:italic}\n.im-page.baked{display:block}\n.im-bake{position:absolute;left:0;top:0;width:100%;height:100%;z-index:6;pointer-events:none;user-select:none}";
 const MAX_PX=16000000, MAX_SIDE=16000;
 function exportHost(){
   let h=$('#imExportHost');
@@ -2535,7 +2550,10 @@ async function renderCanvas(doc,o){
     await raf();
     settlePage(page);
     const fontCss=await Fonts.embed(keys,fontTextMap([page],keys));
-    return await pageToCanvas(page,o.scale||2,fontCss);
+    const pr=page.getBoundingClientRect(), gr=page._grid.getBoundingClientRect(), sx=pr.width/(page.offsetWidth||pr.width)||1;
+    const r=await pageToCanvas(page,o.scale||2,fontCss);
+    r.pw=page.offsetWidth; r.ph=page.offsetHeight; r.gx=(gr.left-pr.left)/sx; r.gy=(gr.top-pr.top)/sx;
+    return r;
   }finally{ host.remove(); }
 }
 async function exportPng(bg){
@@ -2639,8 +2657,11 @@ async function cropForCell(src,o,W,H,Q){
   if(!/^data:image\/webp/.test(out)) out=alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',Q.q);
   return out;
 }
-/* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로) */
-async function packShare(d,fill,q){
+/* 올린 글꼴(이 기기에만 있는 글꼴)을 쓰는 곳 */
+function docUserFonts(d){ return docFontKeys(Object.assign({},d,{bake:null})).filter(k=>k.indexOf('u:')===0); }
+/* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로). o.bake: 참여 링크를 그림 한 장으로 굳혀 보냄 */
+async function packShare(d,fill,q,o){
+  if(fill&&o&&o.bake) return packBaked(d,q);
   const doc=shareDoc(d,fill,q), Q=SHARE_Q[q]||SHARE_Q.normal;
   const parts=[], list=[];
   if(q!=='none'){
@@ -2656,11 +2677,17 @@ async function packShare(d,fill,q){
         else continue;
         done[c.img.asset]=1;
       }
-      const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
-      const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
-      list.push({id:c.img.asset,m:m[1],n:bin.length}); parts.push(bin);
+      if(addPart(list,parts,c.img.asset,data)===false) continue;
     }
   }
+  return packBytes(doc,list,parts);
+}
+function addPart(list,parts,id,data){
+  const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) return false;
+  const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
+  list.push({id:id,m:m[1],n:bin.length}); parts.push(bin);
+}
+async function packBytes(doc,list,parts){
   const json=new TextEncoder().encode(JSON.stringify({v:1,doc:doc,a:list}));
   let total=5+json.length; parts.forEach(p=>{ total+=p.length; });
   const out=new Uint8Array(total), dv=new DataView(out.buffer);
@@ -2668,6 +2695,23 @@ async function packShare(d,fill,q){
   let o=5+json.length; parts.forEach(p=>{ out.set(p,o); o+=p.length; });
   if(window.CompressionStream){ try{ return 'z'+b64url(await zipBytes(out)); }catch(e){} }
   return 'r'+b64url(out);
+}
+/* 구워 보내기: 틀 · 제목 · 제목 칸 · 출처 · 채운 칸을 그림 한 장으로 (빈칸은 투명). 받는 쪽은 빈칸 자리만 안다 */
+const BAKE_Q={normal:{s:2,q:.86},small:{s:1.5,q:.76},none:{s:2,q:.86}};
+async function packBaked(d,q){
+  const doc=shareDoc(d,true,q), Q=BAKE_Q[q]||BAKE_Q.normal;
+  const r=await renderCanvas(doc,{scale:Q.s,bg:'none'});
+  let data=r.canvas.toDataURL('image/webp',Q.q);
+  if(!/^data:image\/webp/.test(data)) data=r.canvas.toDataURL('image/png');
+  const nd=clone(doc);
+  nd.bake={asset:'bk',w:round(r.pw,2),h:round(r.ph,2),gx:round(r.gx,2),gy:round(r.gy,2)};
+  nd.title.runs=[]; nd.credits=[]; nd.pages=1;
+  docCells(nd).forEach(c=>{ if(c&&(c.role!=='hole'||c.lock)){ delete c.img; delete c.txt; } });
+  const U=k=>k&&k.indexOf('u:')===0;
+  ['title','label','text'].forEach(x=>{ if(U(nd[x].font)) nd[x].font='pretendard'; });
+  docCells(nd).forEach(c=>{ if(c&&c.txt&&U(c.txt.font)) c.txt.font='pretendard'; });
+  const list=[], parts=[]; addPart(list,parts,'bk',data);
+  return packBytes(nd,list,parts);
 }
 async function unpackShare(s){
   let u=unb64url(s.slice(1));
@@ -2681,6 +2725,7 @@ async function unpackShare(s){
     map[a.id]=await Assets.add(data,{shared:1});
   }
   const doc=fixDoc(meta.doc);
+  if(doc.bake){ doc.bake.asset=map[doc.bake.asset]||doc.bake.asset; if(!Assets.url(doc.bake.asset)) delete doc.bake; }
   docCells(doc).forEach(c=>{ if(c&&c.img&&c.img.asset){ if(map[c.img.asset]) c.img.asset=map[c.img.asset]; else if(!Assets.url(c.img.asset)) delete c.img; } });
   return doc;
 }
@@ -2711,20 +2756,30 @@ async function openFrameFile(){
 /* ---------- 공유 창 ---------- */
 function shareModal(){
   const body=el('div','share-b');
-  const st={kind:'f',q:'normal'};
+  const uf=docUserFonts(S.doc);
+  const st={kind:'f',q:'normal',bake:uf.length>0};
   const cnt=holeCount(S.doc);
   const kindRow=el('div','share-kinds');
   const KD=[['f','users','참여 링크','받은 사람이 바로 빈칸을 채워 이미지로 저장 — 내가 채운 칸은 잠김'],['e','frame','편집 링크','받은 사람이 이 틀을 복사해 고쳐 씀 (칸 · 제목 모두)']];
   const kb=[];
   KD.forEach(function(k){
     const b=el('button','share-k'+(st.kind===k[0]?' on':''),'<i>'+ico(k[1],20)+'</i><b>'+k[2]+'</b><span>'+k[3]+'</span>');
-    on(b,'click',()=>{ st.kind=k[0]; kb.forEach(x=>x.classList.toggle('on',x===b)); reset(); });
+    on(b,'click',()=>{ st.kind=k[0]; kb.forEach(x=>x.classList.toggle('on',x===b)); syncBk(); reset(); });
     kb.push(b); kindRow.appendChild(b);
   });
   body.appendChild(kindRow);
   const qr=el('div','fld'); qr.appendChild(el('span','lb','사진'));
   const qv=el('div','v'); qv.appendChild(UI.seg([['normal','보통'],['small','작게'],['none','빼기']],st.q,v=>{ st.q=v; reset(); })); qr.appendChild(qv);
   body.appendChild(qr);
+  const bk=el('div','fld share-bake');
+  if(uf.length){
+    bk.appendChild(el('span','lb','올린 글꼴'));
+    const bv=el('div','v'); bv.appendChild(UI.toggle(st.bake,v=>{ st.bake=v; reset(); }));
+    bv.appendChild(UI.help('<b>'+uf.map(k=>esc(Fonts.label(k))).join(', ')+'</b>은(는) 이 기기에만 있는 글꼴이라 받는 사람에게는 기본 글꼴로 보입니다. 켜면 틀 · 제목 · 제목 칸 · 채운 칸을 <b>그림 한 장으로 굳혀</b> 보내 글꼴이 그대로 보여요 (링크가 길어짐). 편집 링크에는 쓸 수 없어요.'));
+    bk.appendChild(bv); body.appendChild(bk);
+  }
+  const syncBk=()=>{ bk.hidden=!uf.length||st.kind!=='f'; };
+  syncBk();
   const info=el('p','hint'); info.textContent='빈칸 '+(cnt.all-cnt.filled)+' / '+cnt.all+'칸 · 넣은 사진 '+docAssets(S.doc).length+'장';
   body.appendChild(info);
   const out=el('div','share-out');
@@ -2737,7 +2792,7 @@ function shareModal(){
   async function make(){
     if(busyNow) return; busyNow=true; mk.disabled=true; mk.textContent='만드는 중…';
     try{
-      const p=await packShare(S.doc,st.kind==='f',st.q), url=shareUrl(st.kind,p);
+      const p=await packShare(S.doc,st.kind==='f',st.q,{bake:st.kind==='f'&&st.bake&&uf.length>0}), url=shareUrl(st.kind,p);
       out.innerHTML='';
       const ta=el('textarea','tx share-url'); ta.readOnly=true; ta.rows=3; ta.value=url;
       out.appendChild(ta);
@@ -4165,7 +4220,7 @@ function paneFill(){
   g.body.appendChild(r);
   p.appendChild(g);
   const g2=UI.grp('더 하기',{fold:true,key:'fillMore'});
-  g2.body.appendChild(UI.btn(ico('frame')+'이 틀로 내 틀 만들기',async()=>{
+  if(!S.doc.bake) g2.body.appendChild(UI.btn(ico('frame')+'이 틀로 내 틀 만들기',async()=>{
     if(!(await Modal.confirm('이 틀을 내 '+KIND_NAME[S.doc.kind]+' 탭으로 가져올까요?','지금 그 탭에서 만들던 틀은 이걸로 바뀝니다. 칸 잠금은 풀려요.','가져오기'))) return;
     const d=clone(S.doc); docCells(d).forEach(c=>{ if(c) delete c.lock; });
     leaveFill(); openDoc(d);
@@ -4579,7 +4634,7 @@ async function boot(){
   if(['grid','first','gjp'].indexOf(kind)<0) kind='grid';
   await loadKind(kind);
   wire();
-  if(/[?&]debug\b/.test(location.search)) window.__im={S:S,Preview:Preview,change:change,renderCanvas:renderCanvas,packShare:packShare,unpackShare:unpackShare,shareDoc:shareDoc,shareUrl:shareUrl,Assets:Assets,setPhoto:setPhoto,newDoc:newDoc,fixDoc:fixDoc,refreshAll:refreshAll,switchKind:switchKind,GRID_PRESETS:GRID_PRESETS,replaceDoc:replaceDoc,gridMerge:gridMerge,gridDup:gridDup,setGjpN:setGjpN,rebuildFirst:rebuildFirst,firstDoc:firstDoc,FIRST_PRESETS:FIRST_PRESETS,setDark:setDark,docPages:docPages,pagePlan:pagePlan,rebuildFirst:rebuildFirst,gridFromPreset:gridFromPreset,docGeo:docGeo,Hist:Hist};
+  if(/[?&]debug\b/.test(location.search)) window.__im={S:S,Preview:Preview,change:change,renderCanvas:renderCanvas,packShare:packShare,unpackShare:unpackShare,shareDoc:shareDoc,shareUrl:shareUrl,Assets:Assets,setPhoto:setPhoto,newDoc:newDoc,fixDoc:fixDoc,refreshAll:refreshAll,switchKind:switchKind,GRID_PRESETS:GRID_PRESETS,replaceDoc:replaceDoc,gridMerge:gridMerge,gridDup:gridDup,setGjpN:setGjpN,rebuildFirst:rebuildFirst,firstDoc:firstDoc,FIRST_PRESETS:FIRST_PRESETS,setDark:setDark,docUserFonts:docUserFonts,Fonts:Fonts,docPages:docPages,pagePlan:pagePlan,rebuildFirst:rebuildFirst,gridFromPreset:gridFromPreset,docGeo:docGeo,Hist:Hist};
   const h=await fromHash();
   let tab='frame'; try{ tab=localStorage.getItem('im.tab')||'frame'; }catch(e){}
   setTab(S.fill?'fill':tab);

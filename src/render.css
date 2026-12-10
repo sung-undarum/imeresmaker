@@ -30,3 +30,6 @@
 .im-border{position:absolute;pointer-events:none;z-index:6}
 .im-page b,.im-page strong{font-weight:700}
 .im-page i,.im-page em{font-style:italic}
+/* 구운 틀: 그림 한 장이 위에, 빈칸은 그 아래 (그림의 투명한 구멍으로 보인다) */
+.im-page.baked{display:block}
+.im-bake{position:absolute;left:0;top:0;width:100%;height:100%;z-index:6;pointer-events:none;user-select:none}

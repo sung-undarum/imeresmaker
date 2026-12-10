@@ -178,7 +178,7 @@ async function boot(){
   if(['grid','first','gjp'].indexOf(kind)<0) kind='grid';
   await loadKind(kind);
   wire();
-  if(/[?&]debug\b/.test(location.search)) window.__im={S:S,Preview:Preview,change:change,renderCanvas:renderCanvas,packShare:packShare,unpackShare:unpackShare,shareDoc:shareDoc,shareUrl:shareUrl,Assets:Assets,setPhoto:setPhoto,newDoc:newDoc,fixDoc:fixDoc,refreshAll:refreshAll,switchKind:switchKind,GRID_PRESETS:GRID_PRESETS,replaceDoc:replaceDoc,gridMerge:gridMerge,gridDup:gridDup,setGjpN:setGjpN,rebuildFirst:rebuildFirst,firstDoc:firstDoc,FIRST_PRESETS:FIRST_PRESETS,setDark:setDark,docPages:docPages,pagePlan:pagePlan,rebuildFirst:rebuildFirst,gridFromPreset:gridFromPreset,docGeo:docGeo,Hist:Hist};
+  if(/[?&]debug\b/.test(location.search)) window.__im={S:S,Preview:Preview,change:change,renderCanvas:renderCanvas,packShare:packShare,unpackShare:unpackShare,shareDoc:shareDoc,shareUrl:shareUrl,Assets:Assets,setPhoto:setPhoto,newDoc:newDoc,fixDoc:fixDoc,refreshAll:refreshAll,switchKind:switchKind,GRID_PRESETS:GRID_PRESETS,replaceDoc:replaceDoc,gridMerge:gridMerge,gridDup:gridDup,setGjpN:setGjpN,rebuildFirst:rebuildFirst,firstDoc:firstDoc,FIRST_PRESETS:FIRST_PRESETS,setDark:setDark,docUserFonts:docUserFonts,Fonts:Fonts,docPages:docPages,pagePlan:pagePlan,rebuildFirst:rebuildFirst,gridFromPreset:gridFromPreset,docGeo:docGeo,Hist:Hist};
   const h=await fromHash();
   let tab='frame'; try{ tab=localStorage.getItem('im.tab')||'frame'; }catch(e){}
   setTab(S.fill?'fill':tab);

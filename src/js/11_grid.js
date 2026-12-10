@@ -184,7 +184,7 @@ function gridKeysIn(g,r0,c0,r1,c1){
 function holeCount(d){
   const list=d.kind==='gjp'?d.gjp.cells:Object.keys(d.grid.cells).map(k=>d.grid.cells[k]);
   const holes=list.filter(c=>c&&c.role==='hole');
-  return {all:holes.length,filled:holes.filter(c=>c.img||(c.txt&&runsText(c.txt.runs).trim())).length};
+  return {all:holes.length,filled:holes.filter(c=>c.img||(d.bake&&c.lock)||(c.txt&&runsText(c.txt.runs).trim())).length};
 }
 
 /* ---------- 장 나누기 (이메레스 · 첫인상표) ----------
@@ -206,7 +206,7 @@ function pageUnits(d){
   return {head:head,units:units};
 }
 function pagePlan(d){
-  if(d.kind==='gjp'||!d.grid) return null;
+  if(d.kind==='gjp'||!d.grid||d.bake) return null;
   const P0=Math.round(+d.pages||1);
   if(P0<=1) return null;
   const U=pageUnits(d), n=U.units.length, P=Math.min(P0,n);

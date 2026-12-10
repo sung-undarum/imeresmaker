@@ -442,7 +442,7 @@ function paneFill(){
   g.body.appendChild(r);
   p.appendChild(g);
   const g2=UI.grp('더 하기',{fold:true,key:'fillMore'});
-  g2.body.appendChild(UI.btn(ico('frame')+'이 틀로 내 틀 만들기',async()=>{
+  if(!S.doc.bake) g2.body.appendChild(UI.btn(ico('frame')+'이 틀로 내 틀 만들기',async()=>{
     if(!(await Modal.confirm('이 틀을 내 '+KIND_NAME[S.doc.kind]+' 탭으로 가져올까요?','지금 그 탭에서 만들던 틀은 이걸로 바뀝니다. 칸 잠금은 풀려요.','가져오기'))) return;
     const d=clone(S.doc); docCells(d).forEach(c=>{ if(c) delete c.lock; });
     leaveFill(); openDoc(d);

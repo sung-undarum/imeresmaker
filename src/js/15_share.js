@@ -50,8 +50,11 @@ async function cropForCell(src,o,W,H,Q){
   if(!/^data:image\/webp/.test(out)) out=alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',Q.q);
   return out;
 }
-/* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로) */
-async function packShare(d,fill,q){
+/* 올린 글꼴(이 기기에만 있는 글꼴)을 쓰는 곳 */
+function docUserFonts(d){ return docFontKeys(Object.assign({},d,{bake:null})).filter(k=>k.indexOf('u:')===0); }
+/* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로). o.bake: 참여 링크를 그림 한 장으로 굳혀 보냄 */
+async function packShare(d,fill,q,o){
+  if(fill&&o&&o.bake) return packBaked(d,q);
   const doc=shareDoc(d,fill,q), Q=SHARE_Q[q]||SHARE_Q.normal;
   const parts=[], list=[];
   if(q!=='none'){
@@ -67,11 +70,17 @@ async function packShare(d,fill,q){
         else continue;
         done[c.img.asset]=1;
       }
-      const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
-      const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
-      list.push({id:c.img.asset,m:m[1],n:bin.length}); parts.push(bin);
+      if(addPart(list,parts,c.img.asset,data)===false) continue;
     }
   }
+  return packBytes(doc,list,parts);
+}
+function addPart(list,parts,id,data){
+  const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) return false;
+  const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
+  list.push({id:id,m:m[1],n:bin.length}); parts.push(bin);
+}
+async function packBytes(doc,list,parts){
   const json=new TextEncoder().encode(JSON.stringify({v:1,doc:doc,a:list}));
   let total=5+json.length; parts.forEach(p=>{ total+=p.length; });
   const out=new Uint8Array(total), dv=new DataView(out.buffer);
@@ -79,6 +88,23 @@ async function packShare(d,fill,q){
   let o=5+json.length; parts.forEach(p=>{ out.set(p,o); o+=p.length; });
   if(window.CompressionStream){ try{ return 'z'+b64url(await zipBytes(out)); }catch(e){} }
   return 'r'+b64url(out);
+}
+/* 구워 보내기: 틀 · 제목 · 제목 칸 · 출처 · 채운 칸을 그림 한 장으로 (빈칸은 투명). 받는 쪽은 빈칸 자리만 안다 */
+const BAKE_Q={normal:{s:2,q:.86},small:{s:1.5,q:.76},none:{s:2,q:.86}};
+async function packBaked(d,q){
+  const doc=shareDoc(d,true,q), Q=BAKE_Q[q]||BAKE_Q.normal;
+  const r=await renderCanvas(doc,{scale:Q.s,bg:'none'});
+  let data=r.canvas.toDataURL('image/webp',Q.q);
+  if(!/^data:image\/webp/.test(data)) data=r.canvas.toDataURL('image/png');
+  const nd=clone(doc);
+  nd.bake={asset:'bk',w:round(r.pw,2),h:round(r.ph,2),gx:round(r.gx,2),gy:round(r.gy,2)};
+  nd.title.runs=[]; nd.credits=[]; nd.pages=1;
+  docCells(nd).forEach(c=>{ if(c&&(c.role!=='hole'||c.lock)){ delete c.img; delete c.txt; } });
+  const U=k=>k&&k.indexOf('u:')===0;
+  ['title','label','text'].forEach(x=>{ if(U(nd[x].font)) nd[x].font='pretendard'; });
+  docCells(nd).forEach(c=>{ if(c&&c.txt&&U(c.txt.font)) c.txt.font='pretendard'; });
+  const list=[], parts=[]; addPart(list,parts,'bk',data);
+  return packBytes(nd,list,parts);
 }
 async function unpackShare(s){
   let u=unb64url(s.slice(1));
@@ -92,6 +118,7 @@ async function unpackShare(s){
     map[a.id]=await Assets.add(data,{shared:1});
   }
   const doc=fixDoc(meta.doc);
+  if(doc.bake){ doc.bake.asset=map[doc.bake.asset]||doc.bake.asset; if(!Assets.url(doc.bake.asset)) delete doc.bake; }
   docCells(doc).forEach(c=>{ if(c&&c.img&&c.img.asset){ if(map[c.img.asset]) c.img.asset=map[c.img.asset]; else if(!Assets.url(c.img.asset)) delete c.img; } });
   return doc;
 }
@@ -122,20 +149,30 @@ async function openFrameFile(){
 /* ---------- 공유 창 ---------- */
 function shareModal(){
   const body=el('div','share-b');
-  const st={kind:'f',q:'normal'};
+  const uf=docUserFonts(S.doc);
+  const st={kind:'f',q:'normal',bake:uf.length>0};
   const cnt=holeCount(S.doc);
   const kindRow=el('div','share-kinds');
   const KD=[['f','users','참여 링크','받은 사람이 바로 빈칸을 채워 이미지로 저장 — 내가 채운 칸은 잠김'],['e','frame','편집 링크','받은 사람이 이 틀을 복사해 고쳐 씀 (칸 · 제목 모두)']];
   const kb=[];
   KD.forEach(function(k){
     const b=el('button','share-k'+(st.kind===k[0]?' on':''),'<i>'+ico(k[1],20)+'</i><b>'+k[2]+'</b><span>'+k[3]+'</span>');
-    on(b,'click',()=>{ st.kind=k[0]; kb.forEach(x=>x.classList.toggle('on',x===b)); reset(); });
+    on(b,'click',()=>{ st.kind=k[0]; kb.forEach(x=>x.classList.toggle('on',x===b)); syncBk(); reset(); });
     kb.push(b); kindRow.appendChild(b);
   });
   body.appendChild(kindRow);
   const qr=el('div','fld'); qr.appendChild(el('span','lb','사진'));
   const qv=el('div','v'); qv.appendChild(UI.seg([['normal','보통'],['small','작게'],['none','빼기']],st.q,v=>{ st.q=v; reset(); })); qr.appendChild(qv);
   body.appendChild(qr);
+  const bk=el('div','fld share-bake');
+  if(uf.length){
+    bk.appendChild(el('span','lb','올린 글꼴'));
+    const bv=el('div','v'); bv.appendChild(UI.toggle(st.bake,v=>{ st.bake=v; reset(); }));
+    bv.appendChild(UI.help('<b>'+uf.map(k=>esc(Fonts.label(k))).join(', ')+'</b>은(는) 이 기기에만 있는 글꼴이라 받는 사람에게는 기본 글꼴로 보입니다. 켜면 틀 · 제목 · 제목 칸 · 채운 칸을 <b>그림 한 장으로 굳혀</b> 보내 글꼴이 그대로 보여요 (링크가 길어짐). 편집 링크에는 쓸 수 없어요.'));
+    bk.appendChild(bv); body.appendChild(bk);
+  }
+  const syncBk=()=>{ bk.hidden=!uf.length||st.kind!=='f'; };
+  syncBk();
   const info=el('p','hint'); info.textContent='빈칸 '+(cnt.all-cnt.filled)+' / '+cnt.all+'칸 · 넣은 사진 '+docAssets(S.doc).length+'장';
   body.appendChild(info);
   const out=el('div','share-out');
@@ -148,7 +185,7 @@ function shareModal(){
   async function make(){
     if(busyNow) return; busyNow=true; mk.disabled=true; mk.textContent='만드는 중…';
     try{
-      const p=await packShare(S.doc,st.kind==='f',st.q), url=shareUrl(st.kind,p);
+      const p=await packShare(S.doc,st.kind==='f',st.q,{bake:st.kind==='f'&&st.bake&&uf.length>0}), url=shareUrl(st.kind,p);
       out.innerHTML='';
       const ta=el('textarea','tx share-url'); ta.readOnly=true; ta.rows=3; ta.value=url;
       out.appendChild(ta);
