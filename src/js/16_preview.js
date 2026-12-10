@@ -656,9 +656,7 @@ const Preview={
     /* 미리보기 아래: 채운 칸 / 도움말 */
     const r1=el('div','ub-row');
     const cnt=holeCount(d);
-    if(S.fill) r1.appendChild(el('span','ub-cnt','<b>'+cnt.filled+'</b> / '+cnt.all+' 칸 채움'));
-    r1.appendChild(el('span','hint',IS_TOUCH?'칸을 눌러 고르기 · 꾹 누르면 사진 위치 · 글 옮기기':'칸을 눌러 고르기 (Shift · 끌기로 여러 칸) · 두 번 누르면 사진 위치 · 글 옮기기'));
-    u.appendChild(r1);
+    if(S.fill){ r1.appendChild(el('span','ub-cnt','<b>'+cnt.filled+'</b> / '+cnt.all+' 칸 채움')); u.appendChild(r1); }
   }
 };
 function firstEmpty(){ const geo=Preview.page&&Preview.page._geo; if(!geo) return null; const G=geo.cells.find(G=>G.cell&&G.cell.role==='hole'&&!G.cell.img&&canEditCell(G.k)); return G?G.k:null; }
@@ -675,7 +673,7 @@ function toastTip(anchor,text){
 /* ---------- 사진 · 글 넣기 ---------- */
 async function choosePhoto(k){
   if(!canEditCell(k)){ toast('잠긴 칸입니다','warn'); return; }
-  const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기',hint:'넣을 사진을 고르거나 새로 올리세요. 칸 크기에 맞춰 잘려 보이고, 넣은 뒤 사진을 <b>꾹(PC는 두 번)</b> 누르면 위치 · 크기를 고칩니다.'});
+  const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기',hint:false});
   if(!asset) return;
   setPhoto(k,asset);
   toast('사진을 넣었습니다 — 사진을 꾹(두 번) 누르면 위치 · 크기를 고칩니다');

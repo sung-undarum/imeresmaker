@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-13b08ef8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-9e2c2ba8 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-13b08ef8';
+const VERSION='1.0.0-9e2c2ba8';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1355,6 +1355,7 @@ const UI={
     o=o||{};
     const g=el('section','grp'+(o.fold?' fold':'')+(o.open?' open':''));
     const t=el('h3','grp-t'); t.innerHTML=title; g.appendChild(t);
+    if(o.help) t.appendChild(UI.help(o.help));
     const b=el('div','grp-b'); g.appendChild(b);
     if(o.fold){
       const key='mm.fold.'+(o.key||title);
@@ -1364,12 +1365,31 @@ const UI={
     g.body=b;
     return g;
   },
+  /* 도움말: ? 단추를 누르면 설명이 뜬다 (밖을 누르면 닫힘) */
+  help:function(html,label){
+    const b=el('button','qh'+(label?' lbl':''),'<span class="q">?</span>'+(label?'<span>'+esc(label)+'</span>':''));
+    b.type='button'; b.setAttribute('aria-label','도움말');
+    on(b,'pointerdown',e=>e.stopPropagation());
+    on(b,'click',function(e){
+      e.stopPropagation(); e.preventDefault();
+      const old=$('.pop-help'); if(old){ const same=old._a===b; old.remove(); if(same) return; }
+      const p=el('div','pop-al pop-help',html); p._a=b;
+      document.body.appendChild(p);
+      const r=b.getBoundingClientRect();
+      p.style.left=clamp(r.left+r.width/2-p.offsetWidth/2,8,innerWidth-p.offsetWidth-8)+'px';
+      let top=r.bottom+6; if(top+p.offsetHeight>innerHeight-8) top=Math.max(8,r.top-p.offsetHeight-6);
+      p.style.top=top+'px';
+      const close=function(ev){ if(!p.isConnected||(!p.contains(ev.target)&&ev.target!==b&&!b.contains(ev.target))){ p.remove(); document.removeEventListener('pointerdown',close,true); } };
+      setTimeout(()=>document.addEventListener('pointerdown',close,true),0);
+    });
+    return b;
+  },
   /* 스키마 → 폼. f:{p,l,t,min,max,step,u,opts,if,hint,alpha} */
   form:function(fields,get,set,into){
     const rows=[];
     fields.forEach(function(f){
       if(f.t==='h'){ const h=el('div','cp-lbl',esc(f.l)); h.style.margin='12px 0 4px'; into.appendChild(h); rows.push({f:f,n:h}); return; }
-      if(f.t==='note'){ const h=el('div','hint',f.l); h.style.margin='4px 0'; into.appendChild(h); rows.push({f:f,n:h}); return; }
+      if(f.t==='note'){ const h=el('div','qh-row'); h.appendChild(UI.help(f.l,'도움말')); into.appendChild(h); rows.push({f:f,n:h}); return; }
       const v=get(f.p);
       let c;
       const done=x=>{ set(f.p,x); refresh(); };
@@ -1586,7 +1606,7 @@ const PhotoPick={
     o=o||{}; const kind=o.kind||'photos';
     return new Promise(function(res){
       const body=el('div');
-      body.appendChild(el('p','hint',o.hint||'미리 골라 둔 사진에서 고르거나 새로 올리세요. 새로 올린 사진은 <b>목록에 추가</b>하거나 <b>이번만</b> 쓸 수 있습니다.')).style.marginBottom='10px';
+      if(o.hint!==false) body.appendChild(el('p','hint',o.hint||'미리 골라 둔 사진에서 고르거나 새로 올리세요. 새로 올린 사진은 <b>목록에 추가</b>하거나 <b>이번만</b> 쓸 수 있습니다.')).style.marginBottom='10px';
       const grid=el('div','photo-grid'+(kind==='stickers'?' stk':''));
       body.appendChild(grid);
       let done=false;
@@ -2511,7 +2531,6 @@ function showOutputs(files){
    #f=… 참여 링크(빈칸 채우기) · #e=… 편집 링크(틀 복사)
    너무 길면 틀 파일(.imeres)로 주고받는다
    ============================================================ */
-const SHARE_Q={normal:[960,.8],small:[560,.68],none:null};
 function b64url(u8){ return bufToB64(u8).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function unb64url(s){
   s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
@@ -2537,17 +2556,49 @@ function shareDoc(d,fill,q){
   delete x.t;
   return x;
 }
+/* 링크에 담는 사진: 칸에 실제로 보이는 부분만, 칸 크기 × k 로 (화면과 똑같이 cover · 위치 · 확대를 적용해 그린다).
+   원본을 통째로 보내는 것보다 몇 배 작다. k: 칸 1px 당 사진 px · max: 긴 변 상한 · q: 화질 */
+const SHARE_Q={normal:{k:1.5,max:1100,q:.8},small:{k:1,max:720,q:.66},none:null};
+async function cropForCell(src,o,W,H,Q){
+  const im=await loadImage(src), iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height;
+  const k=Math.min(Q.k,Q.max/Math.max(W,H));
+  const cw=Math.max(1,Math.round(W*k)), ch=Math.max(1,Math.round(H*k));
+  const ox=o.ox==null?50:+o.ox, oy=o.oy==null?50:+o.oy, z=+o.zoom||1, dx=+o.dx||0, dy=+o.dy||0;
+  /* 칸 좌표: cover 로 놓고(object-position) → 기준점(ox%,oy%) 둘레로 z 배 → dx%,dy% 만큼 옮김 */
+  const s0=Math.max(W/iw,H/ih), dw=iw*s0, dh=ih*s0;
+  const px=(W-dw)*ox/100, py=(H-dh)*oy/100, Ox=W*ox/100, Oy=H*oy/100, Tx=W*dx/100, Ty=H*dy/100;
+  const c=document.createElement('canvas'); c.width=cw; c.height=ch;
+  const x=c.getContext('2d'); x.imageSmoothingQuality='high';
+  x.setTransform(k,0,0,k,0,0);
+  x.translate(Ox+Tx,Oy+Ty); x.scale(z,z); x.translate(-Ox,-Oy);
+  x.beginPath(); x.rect(0,0,W,H); x.clip();   /* cover 는 칸 상자에서 먼저 잘린 뒤 확대 · 이동된다 */
+  x.drawImage(im,px,py,dw,dh);
+  const alpha=hasAlpha(c);
+  let out=c.toDataURL('image/webp',Q.q);
+  if(!/^data:image\/webp/.test(out)) out=alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',Q.q);
+  return out;
+}
 /* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로) */
 async function packShare(d,fill,q){
-  const doc=shareDoc(d,fill,q), ids=q==='none'?[]:docAssets(doc), Q=SHARE_Q[q]||SHARE_Q.normal;
+  const doc=shareDoc(d,fill,q), Q=SHARE_Q[q]||SHARE_Q.normal;
   const parts=[], list=[];
-  for(const id of ids){
-    const src=Assets.url(id); if(!src) continue;
-    let data=src;
-    try{ data=await shrinkImage(src,Q[0],Q[1]); }catch(e){}
-    const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
-    const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
-    list.push({id:id,m:m[1],n:bin.length}); parts.push(bin);
+  if(q!=='none'){
+    const geo=docGeo(doc), done={};
+    for(const G of geo.cells){
+      const c=cellOf(doc,G.k); if(!c||!c.img||!c.img.asset) continue;
+      const src=Assets.url(c.img.asset); if(!src){ delete c.img; continue; }
+      let data='';
+      try{ data=await cropForCell(src,c.img,G.w,G.h,Q); }catch(e){ data=''; }
+      if(data){ c.img={asset:'p'+list.length,ox:50,oy:50,dx:0,dy:0,zoom:1,mono:c.img.mono}; if(!c.img.mono) delete c.img.mono; }
+      else{ /* 못 자르면 원본을 줄여서 */
+        if(!done[c.img.asset]){ try{ data=await shrinkImage(src,Math.round(Q.max),Q.q); }catch(e){ data=src; } }
+        else continue;
+        done[c.img.asset]=1;
+      }
+      const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
+      const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
+      list.push({id:c.img.asset,m:m[1],n:bin.length}); parts.push(bin);
+    }
   }
   const json=new TextEncoder().encode(JSON.stringify({v:1,doc:doc,a:list}));
   let total=5+json.length; parts.forEach(p=>{ total+=p.length; });
@@ -2601,7 +2652,6 @@ function shareModal(){
   const body=el('div','share-b');
   const st={kind:'f',q:'normal'};
   const cnt=holeCount(S.doc);
-  body.appendChild(el('p','hint','서버 없이 <b>주소 하나</b>에 틀과 넣은 사진을 담습니다. 사진은 링크용으로 줄여 담깁니다.'));
   const kindRow=el('div','share-kinds');
   const KD=[['f','users','참여 링크','받은 사람이 바로 빈칸을 채워 이미지로 저장 — 내가 채운 칸은 잠김'],['e','frame','편집 링크','받은 사람이 이 틀을 복사해 고쳐 씀 (칸 · 제목 모두)']];
   const kb=[];
@@ -3311,9 +3361,7 @@ const Preview={
     /* 미리보기 아래: 채운 칸 / 도움말 */
     const r1=el('div','ub-row');
     const cnt=holeCount(d);
-    if(S.fill) r1.appendChild(el('span','ub-cnt','<b>'+cnt.filled+'</b> / '+cnt.all+' 칸 채움'));
-    r1.appendChild(el('span','hint',IS_TOUCH?'칸을 눌러 고르기 · 꾹 누르면 사진 위치 · 글 옮기기':'칸을 눌러 고르기 (Shift · 끌기로 여러 칸) · 두 번 누르면 사진 위치 · 글 옮기기'));
-    u.appendChild(r1);
+    if(S.fill){ r1.appendChild(el('span','ub-cnt','<b>'+cnt.filled+'</b> / '+cnt.all+' 칸 채움')); u.appendChild(r1); }
   }
 };
 function firstEmpty(){ const geo=Preview.page&&Preview.page._geo; if(!geo) return null; const G=geo.cells.find(G=>G.cell&&G.cell.role==='hole'&&!G.cell.img&&canEditCell(G.k)); return G?G.k:null; }
@@ -3330,7 +3378,7 @@ function toastTip(anchor,text){
 /* ---------- 사진 · 글 넣기 ---------- */
 async function choosePhoto(k){
   if(!canEditCell(k)){ toast('잠긴 칸입니다','warn'); return; }
-  const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기',hint:'넣을 사진을 고르거나 새로 올리세요. 칸 크기에 맞춰 잘려 보이고, 넣은 뒤 사진을 <b>꾹(PC는 두 번)</b> 누르면 위치 · 크기를 고칩니다.'});
+  const asset=await PhotoPick.open({kind:'photos',crop:'new',title:'사진 고르기',hint:false});
   if(!asset) return;
   setPhoto(k,asset);
   toast('사진을 넣었습니다 — 사진을 꾹(두 번) 누르면 위치 · 크기를 고칩니다');
@@ -3663,18 +3711,16 @@ function paneFrame(){
   else if(d.kind==='first') frameFirst(p,d);
   else frameGjp(p,d);
   const g=UI.grp('처음부터');
-  g.body.appendChild(el('p','grp-d','이 탭('+KIND_NAME[d.kind]+')의 틀을 처음 모양으로 되돌립니다. 다른 탭의 틀은 그대로예요.'));
   g.body.appendChild(UI.btn(ico('reset')+'새 틀로 시작',async()=>{ if(!(await confirmReplace('처음부터 다시 만들까요?'))) return; replaceDoc(newDoc(d.kind)); toast('새 틀입니다'); },'ghost'));
   p.appendChild(g);
   if(sc) sc.scrollTop=keep;
 }
 function frameGrid(p,d){
-  const g=UI.grp('기본 틀<small>누르면 그 모양으로</small>');
-  g.body.appendChild(el('p','grp-d','PPT 레이아웃처럼 골라 시작하고, 미리보기 위 <b>열 머리(A B C)</b> · 왼쪽 <b>행 머리(1 2 3)</b>로 줄을 고르거나 사이를 끌어 크기를 바꿉니다.'));
+  const g=UI.grp('기본 틀',{help:'골라서 시작하세요. 미리보기 위 <b>열 머리(A B C)</b> · 왼쪽 <b>행 머리(1 2 3)</b>를 누르면 줄을 고르고, 머리 사이를 끌면 폭 · 높이가 바뀝니다. 두 번 누르면 이웃과 같은 크기로.'});
   const list=el('div','tpl-grid');
   GRID_PRESETS.forEach(function(pr){
     const b=el('button','tpl'+(d.preset===pr.id?' on':''),thumbSvg(gridFromPreset(pr),92)+'<span>'+esc(pr.name)+'</span>');
-    on(b,'click',async()=>{ if(!(await confirmReplace())) return; const nd=gridFromPreset(pr); if(pr.look) replaceDoc(nd); else replaceDoc(keepLook(nd,S.doc)); });
+    on(b,'click',async()=>{ if(!(await confirmReplace())) return; const nd=gridFromPreset(pr); nd.name=S.doc.name; nd.credits=clone(S.doc.credits||[]); replaceDoc(nd); });
     list.appendChild(b);
   });
   g.body.appendChild(list);
@@ -3683,11 +3729,10 @@ function frameGrid(p,d){
 }
 /* 한 칸 디자인: 묶음 하나(사진 · 글 칸 / 제목 칸 / 비운 칸)를 먼저 만들고 몇 행 × 몇 열로 늘어놓는다 */
 function unitDesigner(d){
-  const g=UI.grp('한 칸 디자인<small>묶음 → 행 × 열</small>',{fold:true,open:true,key:'unit'});
+  const g=UI.grp('한 칸 디자인',{fold:true,open:true,key:'unit',help:'반복할 <b>한 칸</b>(여러 칸 묶음도 됨)을 먼저 만들고, 몇 행 × 몇 열로 복사할지 정합니다. 작은 칸을 누를 때마다 <b>사진 · 글 칸 → 제목 칸 → 비운 칸</b>으로 바뀝니다. 만든 뒤에는 <b>표</b> 도구로 합치기 · 같게 · 묶어서 복사.'});
   const U=S.ui.unit=S.ui.unit||clone(d.unit||{u:GRID_PRESETS[0].unit,R:2,C:3,labels:''});
   const u=U.u;
   u.rgap=u.rgap||[]; u.cgap=u.cgap||[];
-  g.body.appendChild(el('p','grp-d','먼저 <b>한 칸</b>(줄 · 열 묶음일 수도)을 만듭니다. 작은 칸을 누를 때마다 <b>사진 · 글 칸 → 제목 칸 → 비운 칸</b>으로 바뀝니다.'));
   const box=el('div','unit-ed');
   const paint=function(){
     box.innerHTML='';
@@ -3741,7 +3786,6 @@ function unitDesigner(d){
     toast(U.R+'행 × '+U.C+'열로 만들었습니다');
   },'primary');
   go.style.marginTop='10px'; g.body.appendChild(go);
-  g.body.appendChild(el('p','hint','만든 뒤에도 행 · 열 머리로 줄을 넣고 빼고, <b>표</b> 도구로 합치기 · 같게 · 묶어서 복사를 합니다.'));
   return g;
 }
 function frameFirst(p,d){
@@ -3774,11 +3818,8 @@ function frameFirst(p,d){
   if(F.fmt==='below') g2.body.appendChild(UI.fld('빈칸 높이',UI.slider({min:30,max:600,step:2,value:F.bh,unit:'px',onChange:v=>rebuildFirst({bh:v})})));
   else { g2.body.appendChild(UI.fld('빈칸 폭',UI.slider({min:80,max:900,step:2,value:F.sw,unit:'px',onChange:v=>rebuildFirst({sw:v})}))); g2.body.appendChild(UI.fld('머리 칸 높이',UI.slider({min:30,max:300,step:2,value:F.headH,unit:'px',onChange:v=>rebuildFirst({headH:v})}))); }
   p.appendChild(g2);
-  const g3=UI.grp('캐릭터 사진');
-  g3.body.appendChild(el('p','grp-d','여러 장을 한꺼번에 고르면 캐릭터 칸에 차례로 들어갑니다. 빈칸(첫인상 칸)은 비워 두면 받은 사람이 채웁니다.'));
+  const g3=UI.grp('캐릭터 사진',{help:'여러 장을 고르면 캐릭터 칸에 차례로 들어갑니다. 첫인상 칸은 비워 두면 받은 사람이 채웁니다. 수 · 크기를 바꾸면 표를 다시 짜고, 넣은 사진 · 글은 차례대로 남습니다.'});
   g3.body.appendChild(UI.btn(ico('img')+'캐릭터 사진 한꺼번에 넣기',()=>bulkPhotos(k=>{ const c=cellOf(S.doc,k); return c&&c.ch; }),'primary'));
-  g3.body.appendChild(el('p','grp-d','수 · 크기를 바꾸면 표를 다시 짭니다 (넣은 사진 · 글은 차례대로 남아요). 표 도구로 직접 고친 칸 구성은 다시 짤 때 처음 모양으로 돌아갑니다.'));
-  g3.body.lastChild.style.margin='12px 0 0';
   p.appendChild(g3);
 }
 function rebuildFirst(patch,fmtChange){
@@ -3804,7 +3845,6 @@ async function bulkPhotos(filter){
 }
 function frameGjp(p,d){
   const G=d.gjp;
-  const g=UI.grp('구절판');
   g.body.appendChild(el('p','grp-d','가운데 정다각형에 <b>현 최애</b>, 꼭짓점에서 뻗은 선이 나눈 칸에 <b>기존 최애</b>가 들어갑니다. 기존 최애 수만큼 칸이 나뉘어요 (넷이면 5절판).'));
   const big=el('div','gjp-n','<b>'+(G.n+1)+'절판</b><span>현 최애 1 + 기존 최애 '+G.n+'</span>');
   g.body.appendChild(big);
@@ -3813,14 +3853,14 @@ function frameGjp(p,d){
   GJP_PRESETS.forEach(function(q){ const b=el('button','chip'+(G.n===q.n?' on':''),esc(q.name)); on(b,'click',()=>setGjpN(q.n)); ch.appendChild(b); });
   g.body.appendChild(ch);
   p.appendChild(g);
-  const g2=UI.grp('사진');
+  const g2=UI.grp('사진',{help:'칸을 눌러 하나씩 넣고, 사진을 꾹(PC는 두 번) 눌러 위치 · 크기를 고칩니다. <b>옮기기</b>로 칸끼리 맞바꿔요.'});
   const c0=G.cells[0]||{};
   const r=el('div','row wrap');
   r.appendChild(UI.btn(ico('user')+(c0.img?'현 최애 바꾸기':'현 최애 (가운데)'),()=>choosePhoto('g0'),c0.img?'ghost':'primary'));
   r.appendChild(UI.btn(ico('users')+'기존 최애 한꺼번에',()=>bulkPhotos(k=>k!=='g0'),'primary'));
   g2.body.appendChild(r);
   const cnt=G.cells.slice(1).filter(c=>c&&c.img).length;
-  g2.body.appendChild(el('p','hint','기존 최애 '+cnt+' / '+G.n+'칸 · 칸을 눌러 하나씩 넣거나, 꾹(두 번) 눌러 위치를 고칩니다. 사진의 <b>옮기기</b>로 칸끼리 맞바꿔요.'));
+  g2.body.appendChild(el('p','hint','기존 최애 '+cnt+' / '+G.n+'칸'));
   p.appendChild(g2);
   const g3=UI.grp('모양');
   g3.body.appendChild(UI.fld('가운데 크기',UI.slider({min:15,max:80,step:1,value:G.center,unit:'%',def:44,onInput:v=>change(dd=>{ dd.gjp.center=v; },{hist:false}),onChange:v=>change(dd=>{ dd.gjp.center=v; })})));
@@ -3884,7 +3924,7 @@ function paneStyle(){
   });
   sec('title','txt','제목',dd=>dd.title.on?(runsText(dd.title.runs).slice(0,18)||'—'):'끔',function(b){ titleEditor(b,true); });
   if(d.kind!=='gjp') sec('label','lbl','제목 칸',dd=>(dd.label.style==='box'?'상자':'틀 색 바탕')+' · '+fontLabel(dd.label.font)+' '+dd.label.size+'px',function(b){
-    b.appendChild(UI.fld('모양',UI.seg([['frame','틀 색 바탕'],['box','상자 (선으로 나눔)']],d.label.style,v=>{ set('label.style',v); paneStyle(); },true),{hint:'틀 색 바탕: 틀과 같은 색에 반전된 글자 · 상자: 칸처럼 바탕을 깔고 선으로 나눔'}));
+    b.appendChild(UI.fld('모양',UI.seg([['frame','틀 색 바탕'],['box','상자 (선으로 나눔)']],d.label.style,v=>{ set('label.style',v); paneStyle(); },true)));
     form(b,[
       {p:'label.font',l:'글꼴',t:'font'},
       {p:'label.size',l:'글자 크기',t:'slider',min:10,max:120,step:1,u:'px'},
@@ -3898,8 +3938,7 @@ function paneStyle(){
       {p:'text.font',l:'글꼴',t:'font'},
       {p:'text.size',l:'글자 크기',t:'slider',min:10,max:160,step:1,u:'px'},
       {p:'text.weight',l:'굵기',t:'seg',opts:[[400,'보통'],[600,'중간'],[800,'굵게']]},
-      {p:'text.color',l:'글자 색',t:'color',empty:true,emptyLabel:'자동(검정)'},
-      {t:'note',l:'칸마다 다르게 하려면 칸을 고르고 오른쪽 칸 설정에서 바꿉니다. 글은 기본으로 가로 · 세로 가운데에 놓여요.'}
+      {p:'text.color',l:'글자 색',t:'color',empty:true,emptyLabel:'자동(검정)'}
     ]);
   });
   sec('src','src','출처',dd=>(dd.credits||[]).length?(dd.credits.length+'개 · '+(dd.credits.map(c=>({top:'위',bottom:'아래',left:'왼쪽',right:'오른쪽'})[c.side]).join(', '))):'없음',function(b){ creditsEditor(b); });
@@ -3930,7 +3969,8 @@ function titleEditor(b,full){
   const set=(path,v,live)=>change(dd=>setPath(dd,path,v),{hist:!live});
   b.appendChild(UI.fld('제목',UI.toggle(T.on,v=>{ set('title.on',v); stySums(); })));
   const rf=Rich.field({runs:T.runs,ph:'제목',rows:2,base:{font:T.font,color:T.color||frameInk(d)},onInput:(runs,live)=>{ change(dd=>{ dd.title.runs=runs; if(runsText(runs).trim()) dd.title.on=true; },{hist:!live}); stySums(); }});
-  b.appendChild(UI.fld(null,rf,{stack:true,hint:'글자 일부를 끌어 고르면 그 부분만 색 · 글꼴 · 굵기 · 크기를 바꾸는 막대가 떠요.'}));
+  b.appendChild(UI.fld(null,rf,{stack:true}));
+  { const hr=el('div','qh-row'); hr.appendChild(UI.help('글자 일부를 끌어 고르면 그 부분만 색 · 글꼴 · 굵기 · 크기를 바꾸는 막대가 떠요.','부분 꾸미기')); b.appendChild(hr); }
   UI.form([
     {p:'title.font',l:'글꼴',t:'font'},
     {p:'title.size',l:'글자 크기',t:'slider',min:12,max:200,step:1,u:'px'},
@@ -3952,7 +3992,6 @@ function creditsEditor(b){
   const d=S.doc;
   (d.credits||[]).forEach(function(c){ b.appendChild(creditCard(c.id)); });
   b.appendChild(UI.btn(gico('plus','+')+' 출처 더하기',()=>{ const c=newCredit(); change(dd=>{ dd.credits=dd.credits||[]; dd.credits.push(c); }); S.ui.sel={t:'cr',id:c.id}; paneStyle(); refreshInspector(); },'ghost'));
-  b.appendChild(el('p','hint','위 · 아래 · 왼쪽 · 오른쪽 어디든 둘 수 있어요 (왼쪽 · 오른쪽은 세로 글).'));
 }
 function creditCard(id){
   const c=(S.doc.credits||[]).find(x=>x.id===id); const w=el('div','cr-card');
@@ -3984,9 +4023,9 @@ function paneSettings(){
   });
   p.appendChild(g);
   const g2=UI.grp('이미지 저장');
-  g2.body.appendChild(UI.fld('배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],Settings.scale,v=>{ Settings.scale=+v; saveSettings(); }),{hint:'2× 면 1080px 틀이 2160px 이미지로 저장됩니다 (아주 크면 자동으로 낮춤).'}));
+  g2.body.appendChild(UI.fld('배율',UI.seg([[1,'1×'],[2,'2×'],[3,'3×']],Settings.scale,v=>{ Settings.scale=+v; saveSettings(); })));
   p.appendChild(g2);
-  const g3=UI.grp('글꼴',{fold:true,key:'fonts'});
+  const g3=UI.grp('글꼴',{fold:true,key:'fonts',help:'가진 글꼴 파일(ttf · otf · woff · woff2)을 올리면 이 기기에서만 씁니다. 링크로 받은 사람에게는 기본 글꼴로 보여요.'});
   g3.body.appendChild(el('p','grp-d','가진 글꼴 파일(ttf · otf · woff · woff2)을 올리면 이 기기에서만 씁니다. 링크로 공유한 틀에는 들어가지 않아요(받은 사람은 기본 글꼴로 보여요).'));
   Object.keys(Fonts.user).forEach(function(id){
     const f=Fonts.user[id], r=el('div','row');
@@ -4001,7 +4040,6 @@ function paneSettings(){
   g3.body.appendChild(UI.btn('글꼴 저작권',()=>showLicenses(),'ghost sm'));
   p.appendChild(g3);
   const g4=UI.grp('데이터',{fold:true,key:'data'});
-  g4.body.appendChild(el('p','grp-d','틀 · 사진 목록 · 설정은 이 브라우저에만 저장됩니다 (서버로 보내지 않아요).'));
   g4.body.appendChild(UI.btn(ico('trash')+'이 기기에 저장한 것 모두 지우기',async()=>{
     if(!(await Modal.confirm('모두 지울까요?','세 탭의 틀 · 넣은 사진 · 사진 목록 · 올린 글꼴이 모두 지워집니다.','모두 지우기'))) return;
     const all=await Store.all()||{};
@@ -4034,9 +4072,8 @@ function paneFill(){
   const p=$('#paneFill'); if(!p||!S.fill) return;
   p.innerHTML='';
   const cnt=holeCount(S.doc);
-  const g=UI.grp('빈칸 채우기');
+  const g=UI.grp('빈칸 채우기',{help:'빈칸을 눌러 <b>사진</b>이나 <b>글</b>을 넣으세요. 사진은 꾹(PC는 두 번) 눌러 위치 · 크기를 고치고, <b>옮기기</b>로 칸끼리 맞바꿉니다. 만든 사람이 채운 칸은 잠겨 있고, 채운 것은 이 기기에 저장됩니다.'});
   g.body.appendChild(el('div','fill-cnt','<b>'+cnt.filled+'</b><span>/ '+cnt.all+' 칸 채움</span>'));
-  g.body.appendChild(el('p','grp-d','받은 틀의 빈칸을 눌러 <b>사진</b>이나 <b>글</b>을 넣으세요. 사진은 꾹(PC는 두 번) 눌러 위치 · 크기를 고치고, <b>옮기기</b>로 칸끼리 맞바꿉니다. 만든 사람이 채운 칸은 잠겨 있어요. 채운 것은 이 기기에 저장됩니다.'));
   const r=el('div','col');
   r.appendChild(UI.btn(ico('save')+'흰 배경 PNG 저장',()=>exportPng('white'),'primary'));
   r.appendChild(UI.btn(ico('save')+'투명 배경 PNG 저장',()=>exportPng('none'),'ghost'));
@@ -4095,7 +4132,6 @@ function bgBar(){
     const row=el('div','bg-row');
     [720,1080,1200,1600,2000].forEach(function(w){ const c=el('button','chip',w+''); c.title='틀 전체를 폭 '+w+'px 로 늘이거나 줄이기 (칸 · 글자 · 여백 같은 비율로)'; on(c,'click',()=>{ fitWidth(w); }); row.appendChild(c); });
     pill.appendChild(row);
-    pill.appendChild(el('span','hint','칸 · 간격 · 글자 크기를 같은 비율로 바꿉니다. 저장 배율은 설정에서 ('+Settings.scale+'×).'));
   }
   b.appendChild(pill);
 }
@@ -4169,7 +4205,6 @@ function cellInspector(box,head,x){
     box.appendChild(sg);
   }
   const allBlank=ek.every(k=>(cellOf(d,k)||{}).role==='blank');
-  if(allBlank){ box.appendChild(el('p','hint','비운 칸은 틀 색으로 메워집니다 (사진 · 글을 넣을 수 없음).')); }
   /* 사진 */
   const holes=ek.filter(k=>(cellOf(d,k)||{}).role==='hole');
   if(one&&c&&c.role==='hole'){
@@ -4186,7 +4221,6 @@ function cellInspector(box,head,x){
       r.appendChild(bs); g.appendChild(r);
     }else{
       g.appendChild(UI.btn(ico('img')+'사진 넣기',()=>choosePhoto(one),'primary'));
-      g.appendChild(el('p','hint',S.fill?'사진 대신 아래에 글만 써도 됩니다.':'비워 두면 <b>빈칸</b> — 투명으로 저장되고, 참여 링크를 받은 사람이 채웁니다. 사진 파일을 칸에 끌어 놓아도 돼요.'));
     }
     box.appendChild(g);
   }else if(holes.length>1&&!S.fill){
@@ -4242,7 +4276,6 @@ function cellInspector(box,head,x){
   /* 비우기 */
   const filled=ek.filter(k=>{ const cc=cellOf(d,k); return cc&&(cc.img||(cc.txt&&runsText(cc.txt.runs))); });
   if(filled.length) box.appendChild(UI.btn(ico('trash')+'칸 비우기',()=>{ change(dd=>filled.forEach(k=>{ const cc=cellOf(dd,k); delete cc.img; if(cc.role==='hole') delete cc.txt; })); refreshInspector(); Preview.under(); },'ghost sm'));
-  if(!S.fill&&d.kind!=='gjp') box.appendChild(el('p','hint','Shift 를 누른 채 누르거나 끌면 여러 칸 · 휴대폰은 아래 단추로'+(IS_TOUCH?'':'')));
   if(IS_TOUCH&&!S.fill&&d.kind!=='gjp'){ const m=UI.btn((S.ui.multi?'여러 칸 고르기 끝':'여러 칸 고르기'),()=>{ S.ui.multi=!S.ui.multi; refreshInspector(); },'ghost sm'+(S.ui.multi?' on':'')); box.appendChild(m); }
 }
 function trackInspector(box,head,x,s){
@@ -4273,7 +4306,7 @@ function trackInspector(box,head,x,s){
   if(b<T.length-1){ const v=G[b]; s3.appendChild(UI.fld(name(b)+' 뒤',UI.seg(GC,v,nv=>change(dd=>{ (ax==='r'?dd.grid.rg:dd.grid.cg)[b]=nv; })))); }
   if(a>0){ const v=G[a-1]; s3.appendChild(UI.fld(name(a)+' 앞',UI.seg(GC,v,nv=>change(dd=>{ (ax==='r'?dd.grid.rg:dd.grid.cg)[a-1]=nv; })))); }
   if(b>a) s3.appendChild(UI.fld('고른 줄 안',UI.seg(GC,null,nv=>change(dd=>{ const A=ax==='r'?dd.grid.rg:dd.grid.cg; for(let i=a;i<b;i++) A[i]=nv; }))));
-  s3.appendChild(el('p','hint','칸 사이 = 꾸미기 ‘칸 사이 간격’, 묶음 안 = ‘묶음 안 간격’, 붙임 = 0 (사진과 제목 칸을 붙일 때).'));
+  { const hr=el('div','qh-row'); hr.appendChild(UI.help('칸 사이 = 꾸미기 ‘칸 사이 간격’, 묶음 안 = ‘묶음 안 간격’, 붙임 = 0 (사진과 제목 칸을 붙일 때).','도움말')); s3.appendChild(hr); }
   box.appendChild(s3);
   const s4=el('div','insp-sec'); s4.appendChild(el('div','insp-t','칸 종류 (고른 줄 모두)'));
   const sg=el('div','role-seg');

@@ -299,6 +299,7 @@ const UI={
     o=o||{};
     const g=el('section','grp'+(o.fold?' fold':'')+(o.open?' open':''));
     const t=el('h3','grp-t'); t.innerHTML=title; g.appendChild(t);
+    if(o.help) t.appendChild(UI.help(o.help));
     const b=el('div','grp-b'); g.appendChild(b);
     if(o.fold){
       const key='mm.fold.'+(o.key||title);
@@ -308,12 +309,31 @@ const UI={
     g.body=b;
     return g;
   },
+  /* 도움말: ? 단추를 누르면 설명이 뜬다 (밖을 누르면 닫힘) */
+  help:function(html,label){
+    const b=el('button','qh'+(label?' lbl':''),'<span class="q">?</span>'+(label?'<span>'+esc(label)+'</span>':''));
+    b.type='button'; b.setAttribute('aria-label','도움말');
+    on(b,'pointerdown',e=>e.stopPropagation());
+    on(b,'click',function(e){
+      e.stopPropagation(); e.preventDefault();
+      const old=$('.pop-help'); if(old){ const same=old._a===b; old.remove(); if(same) return; }
+      const p=el('div','pop-al pop-help',html); p._a=b;
+      document.body.appendChild(p);
+      const r=b.getBoundingClientRect();
+      p.style.left=clamp(r.left+r.width/2-p.offsetWidth/2,8,innerWidth-p.offsetWidth-8)+'px';
+      let top=r.bottom+6; if(top+p.offsetHeight>innerHeight-8) top=Math.max(8,r.top-p.offsetHeight-6);
+      p.style.top=top+'px';
+      const close=function(ev){ if(!p.isConnected||(!p.contains(ev.target)&&ev.target!==b&&!b.contains(ev.target))){ p.remove(); document.removeEventListener('pointerdown',close,true); } };
+      setTimeout(()=>document.addEventListener('pointerdown',close,true),0);
+    });
+    return b;
+  },
   /* 스키마 → 폼. f:{p,l,t,min,max,step,u,opts,if,hint,alpha} */
   form:function(fields,get,set,into){
     const rows=[];
     fields.forEach(function(f){
       if(f.t==='h'){ const h=el('div','cp-lbl',esc(f.l)); h.style.margin='12px 0 4px'; into.appendChild(h); rows.push({f:f,n:h}); return; }
-      if(f.t==='note'){ const h=el('div','hint',f.l); h.style.margin='4px 0'; into.appendChild(h); rows.push({f:f,n:h}); return; }
+      if(f.t==='note'){ const h=el('div','qh-row'); h.appendChild(UI.help(f.l,'도움말')); into.appendChild(h); rows.push({f:f,n:h}); return; }
       const v=get(f.p);
       let c;
       const done=x=>{ set(f.p,x); refresh(); };
@@ -530,7 +550,7 @@ const PhotoPick={
     o=o||{}; const kind=o.kind||'photos';
     return new Promise(function(res){
       const body=el('div');
-      body.appendChild(el('p','hint',o.hint||'미리 골라 둔 사진에서 고르거나 새로 올리세요. 새로 올린 사진은 <b>목록에 추가</b>하거나 <b>이번만</b> 쓸 수 있습니다.')).style.marginBottom='10px';
+      if(o.hint!==false) body.appendChild(el('p','hint',o.hint||'미리 골라 둔 사진에서 고르거나 새로 올리세요. 새로 올린 사진은 <b>목록에 추가</b>하거나 <b>이번만</b> 쓸 수 있습니다.')).style.marginBottom='10px';
       const grid=el('div','photo-grid'+(kind==='stickers'?' stk':''));
       body.appendChild(grid);
       let done=false;

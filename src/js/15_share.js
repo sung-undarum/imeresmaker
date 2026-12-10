@@ -3,7 +3,6 @@
    #f=… 참여 링크(빈칸 채우기) · #e=… 편집 링크(틀 복사)
    너무 길면 틀 파일(.imeres)로 주고받는다
    ============================================================ */
-const SHARE_Q={normal:[960,.8],small:[560,.68],none:null};
 function b64url(u8){ return bufToB64(u8).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function unb64url(s){
   s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='=';
@@ -29,17 +28,49 @@ function shareDoc(d,fill,q){
   delete x.t;
   return x;
 }
+/* 링크에 담는 사진: 칸에 실제로 보이는 부분만, 칸 크기 × k 로 (화면과 똑같이 cover · 위치 · 확대를 적용해 그린다).
+   원본을 통째로 보내는 것보다 몇 배 작다. k: 칸 1px 당 사진 px · max: 긴 변 상한 · q: 화질 */
+const SHARE_Q={normal:{k:1.5,max:1100,q:.8},small:{k:1,max:720,q:.66},none:null};
+async function cropForCell(src,o,W,H,Q){
+  const im=await loadImage(src), iw=im.naturalWidth||im.width, ih=im.naturalHeight||im.height;
+  const k=Math.min(Q.k,Q.max/Math.max(W,H));
+  const cw=Math.max(1,Math.round(W*k)), ch=Math.max(1,Math.round(H*k));
+  const ox=o.ox==null?50:+o.ox, oy=o.oy==null?50:+o.oy, z=+o.zoom||1, dx=+o.dx||0, dy=+o.dy||0;
+  /* 칸 좌표: cover 로 놓고(object-position) → 기준점(ox%,oy%) 둘레로 z 배 → dx%,dy% 만큼 옮김 */
+  const s0=Math.max(W/iw,H/ih), dw=iw*s0, dh=ih*s0;
+  const px=(W-dw)*ox/100, py=(H-dh)*oy/100, Ox=W*ox/100, Oy=H*oy/100, Tx=W*dx/100, Ty=H*dy/100;
+  const c=document.createElement('canvas'); c.width=cw; c.height=ch;
+  const x=c.getContext('2d'); x.imageSmoothingQuality='high';
+  x.setTransform(k,0,0,k,0,0);
+  x.translate(Ox+Tx,Oy+Ty); x.scale(z,z); x.translate(-Ox,-Oy);
+  x.beginPath(); x.rect(0,0,W,H); x.clip();   /* cover 는 칸 상자에서 먼저 잘린 뒤 확대 · 이동된다 */
+  x.drawImage(im,px,py,dw,dh);
+  const alpha=hasAlpha(c);
+  let out=c.toDataURL('image/webp',Q.q);
+  if(!/^data:image\/webp/.test(out)) out=alpha?c.toDataURL('image/png'):c.toDataURL('image/jpeg',Q.q);
+  return out;
+}
 /* -> 주소 끝에 붙일 글 (z…: 압축, r…: 그대로) */
 async function packShare(d,fill,q){
-  const doc=shareDoc(d,fill,q), ids=q==='none'?[]:docAssets(doc), Q=SHARE_Q[q]||SHARE_Q.normal;
+  const doc=shareDoc(d,fill,q), Q=SHARE_Q[q]||SHARE_Q.normal;
   const parts=[], list=[];
-  for(const id of ids){
-    const src=Assets.url(id); if(!src) continue;
-    let data=src;
-    try{ data=await shrinkImage(src,Q[0],Q[1]); }catch(e){}
-    const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
-    const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
-    list.push({id:id,m:m[1],n:bin.length}); parts.push(bin);
+  if(q!=='none'){
+    const geo=docGeo(doc), done={};
+    for(const G of geo.cells){
+      const c=cellOf(doc,G.k); if(!c||!c.img||!c.img.asset) continue;
+      const src=Assets.url(c.img.asset); if(!src){ delete c.img; continue; }
+      let data='';
+      try{ data=await cropForCell(src,c.img,G.w,G.h,Q); }catch(e){ data=''; }
+      if(data){ c.img={asset:'p'+list.length,ox:50,oy:50,dx:0,dy:0,zoom:1,mono:c.img.mono}; if(!c.img.mono) delete c.img.mono; }
+      else{ /* 못 자르면 원본을 줄여서 */
+        if(!done[c.img.asset]){ try{ data=await shrinkImage(src,Math.round(Q.max),Q.q); }catch(e){ data=src; } }
+        else continue;
+        done[c.img.asset]=1;
+      }
+      const m=/^data:([^;,]+);base64,(.*)$/.exec(data); if(!m) continue;
+      const bin=unb64url(m[2].replace(/\+/g,'-').replace(/\//g,'_'));
+      list.push({id:c.img.asset,m:m[1],n:bin.length}); parts.push(bin);
+    }
   }
   const json=new TextEncoder().encode(JSON.stringify({v:1,doc:doc,a:list}));
   let total=5+json.length; parts.forEach(p=>{ total+=p.length; });
@@ -93,7 +124,6 @@ function shareModal(){
   const body=el('div','share-b');
   const st={kind:'f',q:'normal'};
   const cnt=holeCount(S.doc);
-  body.appendChild(el('p','hint','서버 없이 <b>주소 하나</b>에 틀과 넣은 사진을 담습니다. 사진은 링크용으로 줄여 담깁니다.'));
   const kindRow=el('div','share-kinds');
   const KD=[['f','users','참여 링크','받은 사람이 바로 빈칸을 채워 이미지로 저장 — 내가 채운 칸은 잠김'],['e','frame','편집 링크','받은 사람이 이 틀을 복사해 고쳐 씀 (칸 · 제목 모두)']];
   const kb=[];
