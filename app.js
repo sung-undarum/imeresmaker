@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-10436bb2 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-a84294bc (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-10436bb2';
+const VERSION='1.0.0-a84294bc';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -1648,10 +1648,12 @@ const PhotoPick={
         on(pst,'click',function(){
           /* 폰: 붙여넣는 칸을 열고 바로 눌러 둔다 → 키보드가 뜨면 키보드의 클립보드 목록에서 사진을 고르면 들어온다.
              (키보드는 글 쓰는 칸이 눌려 있을 때만 붙여 준다. 이 칸 안에 놓을 때는 누른 그 순간에 해야 한다) */
-          const touch=matchMedia('(pointer:coarse)').matches;
+          /* 먼저 붙여넣는 칸을 눌러 두고(꾹 눌러 붙여넣기용), 브라우저가 허락하면 클립보드의 사진을 바로 가져온다 */
           pasteBox(true);
-          if(touch) return;
-          readClipImages().then(L=>{ if(L&&L.length) fromFile(L[0]); });
+          readClipImages().then(L=>{
+            if(L&&L.length){ fromFile(L[0]); return; }
+            if(pbox) pbox.setAttribute('data-ph',L===null?'클립보드를 바로 읽지 못했습니다 — 여기를 꾹 눌러 「붙여넣기」':'클립보드에 사진이 없습니다 — 사진을 꾹 눌러 「복사」한 뒤 여기를 꾹 눌러 「붙여넣기」');
+          });
         });
         grid.appendChild(pst);
         Lib[kind].forEach(function(id){
@@ -1669,7 +1671,7 @@ const PhotoPick={
       function pasteBox(focus){
         if(!pbox){
           pbox=el('div','paste-box'); pbox.contentEditable='true'; pbox.setAttribute('role','textbox');
-          pbox.setAttribute('aria-label','사진 붙여넣는 칸'); pbox.setAttribute('data-ph','여기를 꾹 눌러 붙여넣기 · 키보드 클립보드에서 사진 고르기');
+          pbox.setAttribute('aria-label','사진 붙여넣는 칸'); pbox.setAttribute('data-ph','여기를 꾹 눌러 「붙여넣기」');
           pbox.setAttribute('autocorrect','off'); pbox.setAttribute('autocapitalize','off'); pbox.spellcheck=false;
           const got=f=>{ pbox.innerHTML=''; pbox.blur(); fromFile(f); };
           const fromHtml=async function(html){
