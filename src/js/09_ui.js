@@ -544,7 +544,7 @@ const Lib={
   remove:function(kind,id){ const v={del:true,t:Date.now()}; this.m[kind][id]=v; Store.set('lp:'+kind+':'+id,v); this.list(kind); this.save(kind); }
 };
 const PhotoPick={
-  builtins:null,
+  builtins:null, cur:null,
   /* o:{title, kind:'photos'|'stickers', aspect, crop:'always'|'new'|'never', maxSide, trim} -> Promise<assetId|null> */
   open:function(o){
     o=o||{}; const kind=o.kind||'photos';
@@ -554,8 +554,9 @@ const PhotoPick={
       const grid=el('div','photo-grid'+(kind==='stickers'?' stk':''));
       body.appendChild(grid);
       let done=false;
-      const m=Modal.open({title:o.title||(kind==='stickers'?'스티커 고르기':'사진 고르기'),body:body,onClose:()=>{ if(!done) res(null); }});
-      function finish(id){ done=true; m.close(); res(id); }
+      const m=Modal.open({title:o.title||(kind==='stickers'?'스티커 고르기':'사진 고르기'),body:body,onClose:()=>{ PhotoPick.cur=null; if(!done) res(null); }});
+      function finish(id){ done=true; PhotoPick.cur=null; m.close(); res(id); }
+      PhotoPick.cur={take:function(f){ if(Modal.stack[Modal.stack.length-1]===m) fromFile(f); }};
       async function useExisting(id){
         if(o.crop==='always'){
           const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim,prof:o.prof,guide:o.guide});
@@ -569,6 +570,14 @@ const PhotoPick={
         const add=el('button','add','<b>＋</b>새로 올리기');
         on(add,'click',upload);
         grid.appendChild(add);
+        const pst=el('button','add','<b>'+ico('paste')+'</b>붙여넣기'); pst.title='복사해 둔 사진 붙여넣기 (Ctrl+V 도 됩니다)';
+        on(pst,'click',async function(){
+          const L=await readClipImages();
+          if(L===null){ toast('클립보드를 읽지 못했습니다 — Ctrl+V 로 붙여넣거나 새로 올려 주세요','warn'); return; }
+          if(!L.length){ toast('클립보드에 사진이 없습니다','warn'); return; }
+          fromFile(L[0]);
+        });
+        grid.appendChild(pst);
         Lib[kind].forEach(function(id){
           const u=Assets.url(id); if(!u) return;
           const b=el('button'); b.innerHTML='<img alt="" src="'+u+'">';
@@ -581,6 +590,9 @@ const PhotoPick={
       }
       async function upload(){
         const f=await pickFile('image/*'); if(!f) return;
+        fromFile(f);
+      }
+      async function fromFile(f){
         let data=await readFile(f);
         let w=0,h=0,cropK=null;
         const orig=data;

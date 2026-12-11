@@ -181,6 +181,24 @@ function loadImage(src){
     im.decoding='async'; im.src=src;
   });
 }
+/* 클립보드 사진: 붙여넣기 이벤트(Ctrl+V)에서 */
+function clipImages(dt){
+  if(!dt) return [];
+  let f=Array.from(dt.files||[]).filter(x=>/^image\//.test(x.type));
+  if(!f.length) f=Array.from(dt.items||[]).filter(it=>it.kind==='file'&&/^image\//.test(it.type)).map(it=>it.getAsFile()).filter(Boolean);
+  return f;
+}
+/* 클립보드 사진: 단추로 (폰 — 키보드가 없을 때). 못 읽으면 null, 사진이 없으면 [] */
+async function readClipImages(){
+  if(!navigator.clipboard||!navigator.clipboard.read) return null;
+  try{
+    const out=[];
+    for(const it of await navigator.clipboard.read()){
+      const t=it.types.find(x=>/^image\//.test(x)); if(t) out.push(await it.getType(t));
+    }
+    return out;
+  }catch(e){ return null; }
+}
 function pickFile(accept,multi){
   return new Promise(function(res){
     /* 안드로이드 앱 속 웹뷰는 여러 장 고르기 결과를 넘기지 못하는 일이 있어(아무것도 안 올라감) 한 장씩 고른다.

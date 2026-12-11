@@ -1,9 +1,9 @@
-/* 이메레스 메이커 — 빌드 1.0.0-23679373 (src/js 에서 만든 파일. 직접 고치지 마세요) */
+/* 이메레스 메이커 — 빌드 1.0.0-37121622 (src/js 에서 만든 파일. 직접 고치지 마세요) */
 (function(){'use strict';
 /* ============================================================
    UTIL — 먼백업(Mongmongup) 00_util 그대로 + 이메레스 아이콘
    ============================================================ */
-const VERSION='1.0.0-23679373';
+const VERSION='1.0.0-37121622';
 const $=(s,r)=>(r||document).querySelector(s);
 const $$=(s,r)=>Array.prototype.slice.call((r||document).querySelectorAll(s));
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -182,6 +182,24 @@ function loadImage(src){
     im.onload=()=>res(im); im.onerror=()=>rej(new Error('image'));
     im.decoding='async'; im.src=src;
   });
+}
+/* 클립보드 사진: 붙여넣기 이벤트(Ctrl+V)에서 */
+function clipImages(dt){
+  if(!dt) return [];
+  let f=Array.from(dt.files||[]).filter(x=>/^image\//.test(x.type));
+  if(!f.length) f=Array.from(dt.items||[]).filter(it=>it.kind==='file'&&/^image\//.test(it.type)).map(it=>it.getAsFile()).filter(Boolean);
+  return f;
+}
+/* 클립보드 사진: 단추로 (폰 — 키보드가 없을 때). 못 읽으면 null, 사진이 없으면 [] */
+async function readClipImages(){
+  if(!navigator.clipboard||!navigator.clipboard.read) return null;
+  try{
+    const out=[];
+    for(const it of await navigator.clipboard.read()){
+      const t=it.types.find(x=>/^image\//.test(x)); if(t) out.push(await it.getType(t));
+    }
+    return out;
+  }catch(e){ return null; }
 }
 function pickFile(accept,multi){
   return new Promise(function(res){
@@ -1600,7 +1618,7 @@ const Lib={
   remove:function(kind,id){ const v={del:true,t:Date.now()}; this.m[kind][id]=v; Store.set('lp:'+kind+':'+id,v); this.list(kind); this.save(kind); }
 };
 const PhotoPick={
-  builtins:null,
+  builtins:null, cur:null,
   /* o:{title, kind:'photos'|'stickers', aspect, crop:'always'|'new'|'never', maxSide, trim} -> Promise<assetId|null> */
   open:function(o){
     o=o||{}; const kind=o.kind||'photos';
@@ -1610,8 +1628,9 @@ const PhotoPick={
       const grid=el('div','photo-grid'+(kind==='stickers'?' stk':''));
       body.appendChild(grid);
       let done=false;
-      const m=Modal.open({title:o.title||(kind==='stickers'?'스티커 고르기':'사진 고르기'),body:body,onClose:()=>{ if(!done) res(null); }});
-      function finish(id){ done=true; m.close(); res(id); }
+      const m=Modal.open({title:o.title||(kind==='stickers'?'스티커 고르기':'사진 고르기'),body:body,onClose:()=>{ PhotoPick.cur=null; if(!done) res(null); }});
+      function finish(id){ done=true; PhotoPick.cur=null; m.close(); res(id); }
+      PhotoPick.cur={take:function(f){ if(Modal.stack[Modal.stack.length-1]===m) fromFile(f); }};
       async function useExisting(id){
         if(o.crop==='always'){
           const r=await Crop.open(Assets.url(id),{aspect:o.aspect,maxSide:o.maxSide,trim:o.trim,prof:o.prof,guide:o.guide});
@@ -1625,6 +1644,14 @@ const PhotoPick={
         const add=el('button','add','<b>＋</b>새로 올리기');
         on(add,'click',upload);
         grid.appendChild(add);
+        const pst=el('button','add','<b>'+ico('paste')+'</b>붙여넣기'); pst.title='복사해 둔 사진 붙여넣기 (Ctrl+V 도 됩니다)';
+        on(pst,'click',async function(){
+          const L=await readClipImages();
+          if(L===null){ toast('클립보드를 읽지 못했습니다 — Ctrl+V 로 붙여넣거나 새로 올려 주세요','warn'); return; }
+          if(!L.length){ toast('클립보드에 사진이 없습니다','warn'); return; }
+          fromFile(L[0]);
+        });
+        grid.appendChild(pst);
         Lib[kind].forEach(function(id){
           const u=Assets.url(id); if(!u) return;
           const b=el('button'); b.innerHTML='<img alt="" src="'+u+'">';
@@ -1637,6 +1664,9 @@ const PhotoPick={
       }
       async function upload(){
         const f=await pickFile('image/*'); if(!f) return;
+        fromFile(f);
+      }
+      async function fromFile(f){
         let data=await readFile(f);
         let w=0,h=0,cropK=null;
         const orig=data;
@@ -4718,12 +4748,21 @@ function wire(){
   /* 사진 붙여넣기: 고른 칸(없으면 첫 빈칸)에 */
   on(document,'paste',async function(e){
     const t=e.target; if(t&&(/INPUT|TEXTAREA/.test(t.tagName)||t.isContentEditable)) return;
-    const f=Array.from((e.clipboardData&&e.clipboardData.files)||[]).find(x=>/^image\//.test(x.type));
-    if(!f) return;
+    const fs=clipImages(e.clipboardData);
+    if(!fs.length) return;
     e.preventDefault();
-    let k=selOne(); if(!k||!canEditCell(k)||(cellOf(S.doc,k)||{}).role!=='hole') k=firstEmpty();
-    if(!k){ toast('사진을 넣을 빈칸이 없습니다','warn'); return; }
-    const a=await fileToAsset(f); if(a){ setPhoto(k,a); toast('붙여넣었습니다'); }
+    /* 사진 고르기 창이 열려 있으면 그 창으로 (새로 올리기와 같은 순서: 자르기 → 목록에 넣을지) */
+    if(PhotoPick.cur){ PhotoPick.cur.take(fs[0]); return; }
+    if($('.modal')) return;
+    let k=selOne(); if(!k||!canEditCell(k)||(cellOf(S.doc,k)||{}).role!=='hole') k=null;
+    const keys=[]; if(k) keys.push(k);
+    if(fs.length>1||!k){ const geo=Preview.page&&Preview.page._geo; ((geo&&geo.cells)||[]).forEach(G=>{ if(keys.length<fs.length&&G.k!==k&&G.cell&&G.cell.role==='hole'&&!G.cell.img&&canEditCell(G.k)) keys.push(G.k); }); }
+    if(!keys.length){ toast('사진을 넣을 빈칸이 없습니다','warn'); return; }
+    busy(true,'사진을 넣는 중…');
+    let n=0;
+    try{ for(let i=0;i<keys.length&&i<fs.length;i++){ const a=await fileToAsset(fs[i]); if(a){ setPhoto(keys[i],a); n++; } } }
+    finally{ busy(false); }
+    if(n) toast(n>1?n+'장을 붙여넣었습니다':'붙여넣었습니다');
   });
   wireStage(); kbWatch(); wireGrips();
 }

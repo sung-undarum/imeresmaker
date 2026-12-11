@@ -219,12 +219,21 @@ function wire(){
   /* 사진 붙여넣기: 고른 칸(없으면 첫 빈칸)에 */
   on(document,'paste',async function(e){
     const t=e.target; if(t&&(/INPUT|TEXTAREA/.test(t.tagName)||t.isContentEditable)) return;
-    const f=Array.from((e.clipboardData&&e.clipboardData.files)||[]).find(x=>/^image\//.test(x.type));
-    if(!f) return;
+    const fs=clipImages(e.clipboardData);
+    if(!fs.length) return;
     e.preventDefault();
-    let k=selOne(); if(!k||!canEditCell(k)||(cellOf(S.doc,k)||{}).role!=='hole') k=firstEmpty();
-    if(!k){ toast('사진을 넣을 빈칸이 없습니다','warn'); return; }
-    const a=await fileToAsset(f); if(a){ setPhoto(k,a); toast('붙여넣었습니다'); }
+    /* 사진 고르기 창이 열려 있으면 그 창으로 (새로 올리기와 같은 순서: 자르기 → 목록에 넣을지) */
+    if(PhotoPick.cur){ PhotoPick.cur.take(fs[0]); return; }
+    if($('.modal')) return;
+    let k=selOne(); if(!k||!canEditCell(k)||(cellOf(S.doc,k)||{}).role!=='hole') k=null;
+    const keys=[]; if(k) keys.push(k);
+    if(fs.length>1||!k){ const geo=Preview.page&&Preview.page._geo; ((geo&&geo.cells)||[]).forEach(G=>{ if(keys.length<fs.length&&G.k!==k&&G.cell&&G.cell.role==='hole'&&!G.cell.img&&canEditCell(G.k)) keys.push(G.k); }); }
+    if(!keys.length){ toast('사진을 넣을 빈칸이 없습니다','warn'); return; }
+    busy(true,'사진을 넣는 중…');
+    let n=0;
+    try{ for(let i=0;i<keys.length&&i<fs.length;i++){ const a=await fileToAsset(fs[i]); if(a){ setPhoto(keys[i],a); n++; } } }
+    finally{ busy(false); }
+    if(n) toast(n>1?n+'장을 붙여넣었습니다':'붙여넣었습니다');
   });
   wireStage(); kbWatch(); wireGrips();
 }
