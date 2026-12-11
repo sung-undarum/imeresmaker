@@ -571,11 +571,13 @@ const PhotoPick={
         on(add,'click',upload);
         grid.appendChild(add);
         const pst=el('button','add','<b>'+ico('paste')+'</b>붙여넣기'); pst.title='복사해 둔 사진 붙여넣기 (Ctrl+V 도 됩니다)';
-        on(pst,'click',async function(){
-          const L=await readClipImages();
-          if(L===null){ toast('클립보드를 읽지 못했습니다 — Ctrl+V 로 붙여넣거나 새로 올려 주세요','warn'); return; }
-          if(!L.length){ toast('클립보드에 사진이 없습니다','warn'); return; }
-          fromFile(L[0]);
+        on(pst,'click',function(){
+          /* 폰: 붙여넣는 칸을 열고 바로 눌러 둔다 → 키보드가 뜨면 키보드의 클립보드 목록에서 사진을 고르면 들어온다.
+             (키보드는 글 쓰는 칸이 눌려 있을 때만 붙여 준다. 이 칸 안에 놓을 때는 누른 그 순간에 해야 한다) */
+          const touch=matchMedia('(pointer:coarse)').matches;
+          pasteBox(true);
+          if(touch) return;
+          readClipImages().then(L=>{ if(L&&L.length) fromFile(L[0]); });
         });
         grid.appendChild(pst);
         Lib[kind].forEach(function(id){
@@ -587,6 +589,39 @@ const PhotoPick={
           on(b,'click',()=>useExisting(id));
           grid.appendChild(b);
         });
+      }
+      /* 붙여넣는 칸: 키보드 클립보드 · 꾹 눌러 붙여넣기 · Ctrl+V 모두 여기로 */
+      let pbox=null;
+      function pasteBox(focus){
+        if(!pbox){
+          pbox=el('div','paste-box'); pbox.contentEditable='true'; pbox.setAttribute('role','textbox');
+          pbox.setAttribute('aria-label','사진 붙여넣는 칸'); pbox.setAttribute('data-ph','여기를 꾹 눌러 붙여넣기 · 키보드 클립보드에서 사진 고르기');
+          pbox.setAttribute('autocorrect','off'); pbox.setAttribute('autocapitalize','off'); pbox.spellcheck=false;
+          const got=f=>{ pbox.innerHTML=''; pbox.blur(); fromFile(f); };
+          const fromHtml=async function(html){
+            const mm=/<img[^>]+src=["']([^"']+)["']/i.exec(html||''); if(!mm) return false;
+            try{ const r=await fetch(mm[1].replace(/&amp;/g,'&')); const bl=await r.blob(); if(!/^image\//.test(bl.type)) throw 0; got(bl); }
+            catch(e){ pbox.innerHTML=''; toast('이 사진은 가져오지 못했습니다 — 저장한 뒤 새로 올려 주세요','warn'); }
+            return true;
+          };
+          on(pbox,'paste',function(e){
+            e.stopPropagation();
+            const fs=clipImages(e.clipboardData);
+            if(fs.length){ e.preventDefault(); got(fs[0]); return; }
+            const h=e.clipboardData&&e.clipboardData.getData('text/html');
+            if(h&&/<img/i.test(h)){ e.preventDefault(); fromHtml(h); return; }
+            e.preventDefault(); toast('클립보드에 사진이 없습니다','warn');
+          });
+          on(pbox,'drop',function(e){ const fs=clipImages(e.dataTransfer); if(fs.length){ e.preventDefault(); got(fs[0]); } });
+          /* 키보드가 사진을 곧장 끼워 넣는 경우: 칸에 들어온 그림을 꺼낸다. 글자만 들어오면 지운다 */
+          on(pbox,'input',function(){
+            const im=$('img',pbox);
+            if(im&&im.src){ fromHtml('<img src="'+im.src+'">'); return; }
+            if(pbox.textContent.trim()){ pbox.textContent=''; toast('사진만 붙여넣을 수 있습니다','warn'); }
+          });
+          body.insertBefore(pbox,grid);
+        }
+        if(focus){ pbox.focus(); }
       }
       async function upload(){
         const f=await pickFile('image/*'); if(!f) return;
